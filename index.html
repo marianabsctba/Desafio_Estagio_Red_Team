@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Estágio Red Team — Primeiro Acesso | Be Safe</title>
+<style>
+:root{
+  --bg:#080912;--panel:#101322;--panel2:#151a2c;--text:#edf1ff;--muted:#a7b0d1;
+  --red:#ff365f;--amber:#ffbe55;--green:#3cf2a3;--blue:#68d8ff;--violet:#a78bfa;
+  --line:rgba(255,255,255,.12);--shadow:0 24px 80px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--text);
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255,54,95,.24), transparent 30%),
+    radial-gradient(circle at 80% 0%, rgba(104,216,255,.16), transparent 28%),
+    linear-gradient(135deg,#070810 0%,#111628 50%,#090b14 100%);
+  min-height:100vh;overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:100% 4px;mix-blend-mode:overlay;opacity:.35;
+}
+body::after{
+  content:"";position:fixed;inset:-20%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle, transparent 55%, rgba(0,0,0,.55) 100%);
+}
+.app{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:24px}
+.hero{
+  min-height:92vh;display:grid;grid-template-columns:1.2fr .8fr;gap:28px;align-items:center;
+}
+.badge{
+  display:inline-flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--line);
+  border-radius:999px;background:rgba(255,255,255,.06);backdrop-filter:blur(12px);color:var(--blue);font-weight:700;
+}
+h1{font-size:clamp(42px,7vw,92px);line-height:.88;margin:18px 0;letter-spacing:-4px}
+h2{font-size:clamp(26px,3vw,44px);margin:0 0 14px;letter-spacing:-1px}
+h3{margin:0 0 10px;font-size:22px}
+p{color:var(--muted);font-size:17px;line-height:1.6}
+.accent{color:var(--red);text-shadow:0 0 22px rgba(255,54,95,.55)}
+.card{
+  background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.035));
+  border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow);backdrop-filter:blur(16px);
+}
+.login{padding:24px}
+.field{display:grid;gap:8px;margin:14px 0}
+label{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:#c8d0ef;font-weight:900}
+input,textarea{
+  width:100%;background:#090c18;border:1px solid rgba(255,255,255,.15);border-radius:16px;color:var(--text);
+  padding:14px 15px;font-size:16px;outline:none;
+}
+textarea{min-height:120px;resize:vertical}
+input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 4px rgba(104,216,255,.12)}
+button{
+  border:0;border-radius:16px;padding:13px 16px;color:white;font-weight:900;cursor:pointer;
+  background:linear-gradient(135deg,var(--red),#ff7b54);box-shadow:0 16px 30px rgba(255,54,95,.22);
+  transition:.2s transform,.2s filter;
+}
+button:hover{transform:translateY(-1px);filter:brightness(1.08)}
+button.secondary{background:rgba(255,255,255,.08);border:1px solid var(--line);box-shadow:none}
+button.good{background:linear-gradient(135deg,#18b981,var(--green));box-shadow:0 16px 30px rgba(60,242,163,.14)}
+button.warn{background:linear-gradient(135deg,#c87919,var(--amber));box-shadow:0 16px 30px rgba(255,190,85,.14)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.dashboard{display:none;padding:28px 0 80px}
+.topbar{
+  position:sticky;top:0;z-index:10;margin:-24px -24px 24px;padding:16px 24px;
+  display:flex;justify-content:space-between;gap:12px;align-items:center;
+  background:rgba(8,9,18,.78);backdrop-filter:blur(18px);border-bottom:1px solid var(--line);
+}
+.grid{display:grid;grid-template-columns:310px 1fr;gap:22px}
+.sidebar{padding:18px;height:max-content;position:sticky;top:90px}
+.chapterBtn{
+  width:100%;text-align:left;margin:7px 0;background:rgba(255,255,255,.05);border:1px solid var(--line);
+  box-shadow:none;display:flex;justify-content:space-between;align-items:center
+}
+.chapterBtn.active{background:linear-gradient(135deg,rgba(255,54,95,.3),rgba(104,216,255,.12));border-color:rgba(255,54,95,.45)}
+.chapterBtn.locked{opacity:.42;cursor:not-allowed}
+.panel{padding:22px;margin-bottom:20px}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px}
+.metric{padding:14px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.metric b{font-size:12px;color:#c8d0ef;text-transform:uppercase;letter-spacing:.08em}
+.bar{height:9px;background:#090c18;border-radius:99px;overflow:hidden;margin-top:10px}
+.fill{height:100%;width:0%;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transition:.35s}
+.terminal{
+  background:#05070d;border:1px solid rgba(104,216,255,.18);border-radius:24px;overflow:hidden;box-shadow:0 0 50px rgba(104,216,255,.08);
+}
+.termHead{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#0b1020;border-bottom:1px solid var(--line);color:#c8d0ef}
+.dots span{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;background:var(--red)}
+.dots span:nth-child(2){background:var(--amber)}.dots span:nth-child(3){background:var(--green)}
+.termOut{height:360px;overflow:auto;padding:16px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:14px;line-height:1.55;color:#dff8ff}
+.termLine{white-space:pre-wrap;margin:0 0 8px}
+.prompt{color:var(--green)}.err{color:#ff8aa1}.ok{color:#7dffc2}.info{color:#8ee5ff}.warnText{color:#ffd38b}
+.termInputWrap{display:flex;gap:8px;border-top:1px solid var(--line);padding:12px;background:#080b14}
+.termInputWrap span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--green);padding-top:12px}
+#cmd{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;border-radius:12px;background:#03050a}
+.task{display:flex;gap:10px;align-items:flex-start;padding:10px;border-bottom:1px solid rgba(255,255,255,.06);color:#d8def5}
+.task.done{color:var(--green)}
+.quiz{display:grid;gap:14px}
+.question{padding:16px;border:1px solid var(--line);border-radius:20px;background:rgba(255,255,255,.04)}
+.options{display:grid;gap:10px;margin-top:12px}
+.opt{
+  width:100%;
+  text-align:left;
+  background:rgba(255,255,255,.06);
+  border:1px solid var(--line);
+  box-shadow:none;
+  color:#eef2ff;
+  font-weight:700;
+  line-height:1.35;
+  min-height:72px;
+  display:flex;
+  align-items:center;
+  padding:14px 16px;
+}
+.opt.selected.goodAns{border-color:var(--green);background:rgba(60,242,163,.14)}
+.opt.selected.badAns{border-color:var(--red);background:rgba(255,54,95,.14)}
+.feedback{margin-top:12px;padding:12px;border-radius:15px;background:rgba(0,0,0,.22);color:#cfd8ff;display:none}
+.socFeed{max-height:260px;overflow:auto;display:grid;gap:10px}
+.alert{
+  padding:12px;border-radius:16px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);
+}
+.alert.high{border-color:rgba(255,54,95,.4);background:rgba(255,54,95,.09)}
+.alert.med{border-color:rgba(255,190,85,.4);background:rgba(255,190,85,.08)}
+.evidence{display:flex;gap:8px;flex-wrap:wrap}
+.pill{padding:8px 10px;border-radius:999px;background:rgba(104,216,255,.1);border:1px solid rgba(104,216,255,.24);color:#c8f3ff;font-weight:800;font-size:13px}
+.hidden{display:none!important}
+.modal{
+  position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.62);z-index:99;padding:18px
+}
+.modal .box{max-width:520px;padding:24px}
+.shake{animation:shake .32s linear}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.glitch{animation:glitch .45s linear}
+@keyframes glitch{0%,100%{filter:none}25%{filter:hue-rotate(45deg) contrast(1.4)}50%{filter:hue-rotate(-30deg) saturate(1.6)}}
+.certBox{display:grid;gap:14px}
+canvas{max-width:100%;border-radius:18px;border:1px solid var(--line);background:#fff}
+.footerNote{font-size:13px;color:#98a2c6}
+@media(max-width:900px){
+  .hero{grid-template-columns:1fr;min-height:auto;padding-top:40px}
+  .grid{grid-template-columns:1fr}.sidebar{position:static}.metrics{grid-template-columns:1fr 1fr}
+  .topbar{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:560px){
+  .app{padding:16px}h1{letter-spacing:-2px}.metrics{grid-template-columns:1fr}
+  .termOut{height:300px;font-size:13px}.actions button{width:100%}
+}
+
+.opsGrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.chatFeed,.timelineFeed{display:grid;gap:10px;max-height:280px;overflow:auto}
+.chatMsg{padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.10)}
+.chatMsg b{color:#ffcf8a}
+.chatMsg.lead b{color:#8ee5ff}
+.chatMsg.client b{color:#ff8aa1}
+.timelineItem{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:12px;border-radius:16px;background:rgba(104,216,255,.07);border:1px solid rgba(104,216,255,.18)}
+.timelineItem .time{font-size:12px;color:#ffcf8a;font-weight:900}
+.lootGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.lootCard{padding:14px;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.12)}
+.lootCard b{display:block;color:#8ee5ff;margin-bottom:8px}
+.pulseRed{animation:pulseRed .9s ease-in-out}
+@keyframes pulseRed{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 6px rgba(255,54,95,.18)}}
+.typeCursor::after{content:"█";animation:blink .8s step-end infinite;color:#3cf2a3}
+@keyframes blink{50%{opacity:0}}
+@media(max-width:900px){.opsGrid{grid-template-columns:1fr}.timelineItem{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <section id="hero" class="hero">
+    <div>
+      <span class="badge">BE SAFE S/A · SIMULAÇÃO OFENSIVA AUTORIZADA</span>
+      <h1>ESTÁGIO <span class="accent">RED TEAM</span><br>PRIMEIRO ACESSO</h1>
+      <p>Você não foi contratado para parecer hacker. Você foi contratado para não derrubar produção.</p>
+      
+<p>Uma experiência ofensiva com terminal funcional por estado, SOC reagindo, decisões ruins cobrando juros e humor ácido porque maturidade técnica também precisa sobreviver ao cliente.</p>
+
+<div class="card" style="padding:20px;margin-top:18px;background:rgba(255,255,255,.04)">
+<h3 style="margin-bottom:14px">O que você precisa fazer?</h3>
+
+<p style="margin:0 0 12px">
+Você será um(a) estagiário(a) Red Team dentro da Be Safe S/A.
+Seu objetivo NÃO é “hackear tudo”.
+Seu objetivo é:
+</p>
+
+<ul style="color:#dfe6ff;line-height:1.8;padding-left:22px">
+<li>Executar comandos no terminal ofensivo.</li>
+<li>Interpretar os outputs técnicos retornados.</li>
+<li>Descobrir evidências reais do ambiente.</li>
+<li>Responder perguntas baseadas nos comandos executados.</li>
+<li>Manter baixo nível de detecção do SOC.</li>
+<li>Evitar aumentar o Client Panic.</li>
+<li>Provar risco sem derrubar produção.</li>
+</ul>
+
+<p style="margin-top:14px">
+Fluxo correto:
+<br>
+<b>copiar comando → colar no terminal → apertar Enter → ver evidência aparecer → responder questão → concluir capítulo.</b>
+</p>
+
+<div style="margin-top:14px;padding:14px;border-radius:16px;background:rgba(104,216,255,.08);border:1px solid rgba(104,216,255,.24)">
+<b>Como pegar evidências?</b>
+<p style="margin:8px 0 0">
+Em cada capítulo existe uma lista chamada <b>Comandos deste capítulo</b>.
+Copie um comando por vez, cole no terminal e pressione Enter.
+Quando o comando correto rodar, o painel <b>Evidências coletadas</b> será atualizado automaticamente.
+Responder perguntas sozinho não coleta evidência... isso seria auditoria por telepatia.
+</p>
+</div>
+
+<p style="margin-top:14px;color:#ffcf8a">
+Se você sair executando tudo sem pensar...
+o SOC reage...
+o gerente surta...
+e o relatório final vira homenagem póstuma à sua OPSEC.
+</p>
+</div>
+
+      <div class="actions">
+        <button onclick="focusStart()">Começar operação</button>
+        <button class="secondary" onclick="openModal('Sobre a simulação','Todo o ambiente é fictício e simulado no navegador. Os comandos não executam nada no seu sistema: eles apenas ensinam raciocínio ofensivo autorizado, OPSEC e documentação técnica.')">Ver premissa segura</button>
+      </div>
+    </div>
+    <div class="card login" id="startBox">
+      <h2>Credencial do operador</h2>
+      <p>Preencha antes de entrar. Até o caos corporativo exige crachá.</p>
+      <div class="field">
+        <label for="studentName">Nome completo</label>
+        <input id="studentName" placeholder="Digite seu nome" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="codeName">Codinome operacional</label>
+        <input id="codeName" placeholder="Ex.: Packet Witch, Root Café..." autocomplete="off">
+      </div>
+      <div class="actions">
+        <button onclick="start()">Iniciar estágio</button>
+        <button class="secondary" onclick="loadExisting()">Continuar progresso</button>
+      </div>
+      <p class="footerNote">Progresso salvo no mesmo navegador/dispositivo via localStorage.</p>
+    </div>
+  </section>
+
+  <main id="dashboard" class="dashboard">
+    <div class="topbar">
+      <div>
+        <b>Be Safe S/A · Operação interna</b><br>
+        <span id="operatorMini" class="footerNote"></span>
+      </div>
+      <div class="actions" style="margin:0">
+        <button class="secondary" onclick="toggleMute()" id="muteBtn">MUTE</button>
+        <button class="secondary" onclick="resetProgress()">Resetar</button>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><b>Stealth</b><div class="bar"><div id="stealthBar" class="fill"></div></div><span id="stealthTxt"></span></div>
+      <div class="metric"><b>SOC Attention</b><div class="bar"><div id="socBar" class="fill"></div></div><span id="socTxt"></span></div>
+      <div class="metric"><b>Client Panic</b><div class="bar"><div id="panicBar" class="fill"></div></div><span id="panicTxt"></span></div>
+      <div class="metric"><b>IOC Score</b><div class="bar"><div id="iocBar" class="fill"></div></div><span id="iocTxt"></span></div>
+      <div class="metric"><b>Score</b><div class="bar"><div id="scoreBar" class="fill"></div></div><span id="scoreTxt"></span></div>
+    </div>
+
+    <div class="grid">
+      <aside class="card sidebar">
+        <h3>Capítulos</h3>
+        <div id="chaptersNav"></div>
+      </aside>
+
+      <section>
+        <div class="card panel" style="border-color:rgba(255,190,85,.28)">
+          <h3>Fluxo operacional recomendado</h3>
+          <p>
+            1. Leia as tarefas obrigatórias do capítulo.<br>
+            2. Execute os comandos pedidos no terminal.<br>
+            3. Analise o output técnico retornado.<br>
+            4. Responda as questões com base nas evidências coletadas.<br>
+            5. Clique em “Concluir capítulo”.<br><br>
+
+            Dica... as perguntas NÃO possuem alternativas absurdas.
+            Todas parecem defensáveis.
+            Você precisa escolher a opção MAIS correta tecnicamente com base no cenário e nos comandos executados.
+          </p>
+        </div>
+
+        <div class="card panel" id="chapterPanel"></div>
+
+        <div class="card panel">
+          <h3>Terminal ofensivo simulado</h3>
+          <p>Digite <b>help</b>. O terminal possui estado: evidências e credenciais só funcionam quando descobertas.</p>
+          <div class="terminal">
+            <div class="termHead"><div class="dots"><span></span><span></span><span></span></div><b>kali@besafe-op:~/engagement</b></div>
+            <div id="termOut" class="termOut"></div>
+            <div class="termInputWrap">
+              <span>$</span><input id="cmd" autocomplete="off" spellcheck="false" onkeydown="handleKey(event)" placeholder="cole aqui o comando do capítulo e aperte Enter...">
+            </div>
+          </div>
+        </div>
+
+        <div class="card panel">
+          <h3>Questões técnicas</h3>
+          <p>
+            Responda usando as evidências obtidas pelos comandos executados.
+            A ideia NÃO é decorar teoria.
+            É interpretar comportamento ofensivo e operacional.
+          </p>
+          <div id="quiz" class="quiz"></div>
+        </div>
+
+        <div class="card panel">
+          <h3>Evidências coletadas</h3>
+          <p>Este painel só muda quando você executa comandos válidos no terminal. Exemplo: copie um comando listado no capítulo, cole no terminal e aperte Enter.</p>
+          <div id="evidenceBox" class="evidence"></div>
+        </div>
+
+        <div class="opsGrid">
+          <div class="card panel">
+            <h3>Chat operacional</h3>
+            <div id="chatFeed" class="chatFeed"></div>
+          </div>
+
+          <div class="card panel">
+            <h3>Timeline da operação</h3>
+            <div id="timelineFeed" class="timelineFeed"></div>
+          </div>
+        </div>
+
+        <div class="card panel">
+          <h3>SOC e gerente surtando</h3>
+          <div id="socFeed" class="socFeed"></div>
+        </div>
+
+        <div class="card panel">
+          <h3>Loot Locker / Evidências visuais</h3>
+          <div id="lootBox" class="lootGrid"></div>
+        </div>
+
+        <div class="card panel hidden" id="reportPanel">
+          <h2>Relatório final</h2>
+          <p>Agora escreva como adulto técnico. Nada de “peguei acesso, logo ransomware inevitável”. O cliente já tem problemas suficientes.</p>
+          <div class="field"><label>Sumário executivo</label><textarea id="r1"></textarea></div>
+          <div class="field"><label>Vetor de acesso inicial</label><textarea id="r2"></textarea></div>
+          <div class="field"><label>Evidências e impacto</label><textarea id="r3"></textarea></div>
+          <div class="field"><label>Recomendações</label><textarea id="r4"></textarea></div>
+          <button onclick="submitReport()">Enviar relatório</button>
+        </div>
+
+        <div class="card panel hidden" id="certPanel">
+          <h2>Certificado PNG</h2>
+          <p>Disponível somente após conclusão, score mínimo de 80%, relatório final e operação sem pânico máximo.</p>
+          <div class="certBox">
+            <canvas id="certCanvas" width="1400" height="980"></canvas>
+            <div class="actions">
+              <button class="good" onclick="downloadCert()">Baixar certificado PNG</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div id="modal" class="modal" onclick="closeModal(event)">
+  <div class="box card">
+    <h2 id="modalTitle"></h2>
+    <p id="modalText"></p>
+    <button onclick="hideModal()">OK</button>
+  </div>
+</div>
+
+<script>
+const TEST_MODE = false;
+const SALT = "BESAFE_REDTEAM_2026_SALT";
+const DATA = [{"id": "briefing", "title": "Briefing Operacional", "unlock": 0, "content": "FCowguxlLTcmITYgNG06QVNdRjB/YRoEDGU2YTMoPnIjNjU2JG0uR1USRTo+MT4xYiQ9NCgmNjNlIDE2ID4rQFUIFniQ6GwngfZzNycpNjYkNnQ3ID02VllcXjB0b2wVLDE2MmYhOnIxKzckM20xXRBGUy0+KCI1LmlzLSMsPnIkN3Q3JCotU0MSUjpzJCIzIy8yLCMrKz1rZAYgJW0LV1FfFj08LGw6geY8YYXsfyMwITllJywlElJTRCo/KSN0ICo9KDIqZHKG7XQ0NCgyEkBAWSkyYT49MSY8YTUgMnIzLSYkM202XFNbUjo9NSl0JiBzMTQqOyeG45fmLmM=", "tasks": ["DiAhYTQgOCAkN3QhJG06XFdTXD4+JCIgLQ==", "Bz02IjMxPiBlMzwqICA2", "Bz02IjMxPiBlLDEpMQ==", "FCAhKCAsPDM3ZCcxIDkqQRBWV388MSkmI4b0guUqfzEqKXQ3JD0wQEQSRSsyNTkn"], "commands": ["whoami", "help", "report status"], "questions": [{"q": "AysnJDVlOzdlMSckM20wEkRXRDI6Ly04bmUiNCcpfyIkNycqYTs6XxBCRDY+JCUmLXo=", "opts": ["FiAgNSc3fwQVCnhlKSIsRhBXFi08NS10Kys6Ii8kM3xr", "ASo9JyM3NiBlIScmLj0wHhBYVzE2LS10J2U/KCssKzdrag==", "DyQjJCc3fyIqNiAkMm08XV0SQD4hMykwNzcyYSogKTdrag==", "AychKDRlMT0xJSdpYTk6QF1bWD4/YSl0JzM6JYXvMTEsJSdrbw=="], "a": "cw==", "exp": "ASohMyMxMGhlIScmLj0wHhBYVzE2LS10J2U/KCssKzdlMpfvLG0vQFlfUzYhLmJ0AzZzLjMxLTM2ZDWG5o7qV0MSRZzwLmyX+DE2KDVlOzc1Kz02bW0yU0MSVzY9JS10JiAjJCghOj9lIDFlIDgrXUJbTD6Q5o/3LWUwLSc3PnxlFzEoYSQsQV8eFjBzJD8ggeQ0KCllKTs3JXQsLy42VlVcQjpzIiM5YiYhICUtnPNr"}, {"q": "EzAyLWY1LT0zJXQhJG0tW0NRWX+Q6Gw5IywgYSskOyc3JXQrLm09QFlXUDY9JnM=", "opts": ["BzM6JYXvMTEsJXQoguAxW11TFjw8LGw9LzUyIjIqfzEpJSYqb2M=", "Bz02IjOG+JHmK3Q3guwvW1RTFjw8LGwkMCw9NTVlPD0oNDggNSIsHB4=", "ASo/JDIkfzMoNDgkYS4wXxBAUzMyNY/nMCw8YSAqLSYgano=", "FiAgNSNlLyCG5SAsIiJ/UV9fFj4/NSkmI4b0guUqfyAgMjE3MixxHA=="], "a": "cg==", "exp": "ASohMyMxMGhlISIsJY71XFNbV38+guE6KygyYSUqMnIsKSQkIjkwElNeVy08YS87LzUhLjAkfyAsNzcqYT46XxBQVzgmL4/zIzdzMTQqOyeG45fmLmN/cV9eUysyYS05MikybWYkMyYgNjWG5o78XRBAUyk2Mz81YiBzJD4gPCeG45fmLm0t8ZFCXzsyYTw1MCAwJCtlOjQsJz0gLzk6QRwSWz4gYS0hLyA9NScofyAwh/khLm06EkJbRTw8YSMkJzcyIi8qMTMpag=="}]}, {"id": "recon", "title": "Reconhecimento", "unlock": 1, "content": "CiohIGYhOnIoJSQgID9/XRBGUy0hJCI7bGUcYScoPTsgKiAgYT0+QFVRU38jJD0hJys8bWYqfyMwIXQiJD8+Xl1XWCs2YT89JSs6Jy8mPnI0MTFlIG07XVNHWzo9NS2X5YbwLmYgLCaG5XQoJCMrW15WWX8wLiF0ISo9Jy8kMZHiJXplEyg8XV5aUzw6LCk6NipzJSMzOnIhIScmLi8tW0ISRSojJD4ygegwKCNlLDcoZDUmJCM7V0ISWX8jM4/9Jiw8YS8rKzcsNjtr", "tasks": ["Bz02IjMxPiBlND0rJm1uAh4DBnFicWJh", "Bz02IjMxPiBlKicpLiI0R0ASUjxjcGI2JzYyJyNrMz0mJTg=", "Bz02IjMxPiBlKjkkMW1yQWMSGwthYX1kbHRjb3d1cWJqdmM=", "DiwgNSc3fzczLTCG6yM8W1FB"], "commands": ["ping 10.10.10.5", "nslookup dc01.besafe.local", "nmap -sS -T2 10.10.10.0/27", "evidence list"], "questions": [{"q": "EzAyLWYkPT03IDUiJCB/VlUSRDowLiI8JyY6LCMrKz1lNjEhNDd/X1VeXjAhYSN0MCwgIillOzdlIDExJC6clfORWX86LyU3KyQ/fg==", "opts": ["BiwgMSc3PiBlMjU3Myg7R0JTRX8jID41LiA/IDVlPD0rMCYkYTkwVl9BFjAgYT8xMDM6guEqLHI1JSYkYSw8V1xXRD4hYSo9LCI2MzY3NjwxLToibw==", "FzYyM2YzPiA3ITAwMyx/X19WUy0yJS14Yik6LC8xPiBlIScmLj0wHhBdVCw2Mzo1MGUhJDU1MCExJSdlJG0tV1dbRSshID50JzM6JYXvMTEsJSdlMSItElhdRSt9", "FzYyM2ZoHnJoEGFlJCB/Rl9WV38yYT4xJiBzMSc3PnIsIDErNSQ5W1NTRH8lJD4ngfA2MmYkMSYgN3Q0NCh/XRBRWjY2LzgxYigmJSNlMHIgNzcqMSJx", "ECo3IDRlPSAwMDFlJyItUVUSWjolJGw+NysnLmYhMHI2JzUrYT0+QFESUzw8LyM5Kz8yM2YwMjNlIjU2JG07UxBdRjohII/zgeY8bw=="], "a": "cw==", "exp": "ASohMyMxMGhlMjU3Myg7R0JTFjI8JSkmIyEyYSNlMzsoLSAkJSx/QkJXRTohNy10DRUABAVrfxMiNjE2MiQpW1RTUjp/YTw1MCQ/JCosLD8qZDFlLCQsRkVAV383JGw2MDAnJGYjMCAmIXQmLiB/QFVRWTFzJCAxNCQ+YQ8KHHxlC3QWDg5/Ql9WU38yNY/9YjY2M2Y1PiAmLTUpbW0yU0MSRj4hIiU1LmU9guUqfyEsIzosJyQ8UxBRUzg8emwnKyI9KCAsPDNlKTUpbCUqX19AVzs8bw=="}, {"q": "DWU9LCc1fyAgMDs3LyIqEmN/dHNzDQgVEmU2YQ0gLTAgNjs2YSgyEgECGG5jb31kbHB9YRcwPj5lLTojJD+cmF5RXz5zguV0LyQ6MmYhOjQgKieG4Ds6Xg8=", "opts": ["gcxzNCtlNz02MHQjLj8+ElRXFjogIiMkLWUjLjQ0KjdlNDs2Mjg2El3xjDMnKDw4LTZzMiM3KTuG4zs2YS4t8Z1GXzw8MmI=", "gcxzIiM3KzMoIToxJG0qXxBBUy0lKCg7MGU3JGYkLSMwLSIqMm0vXUJDQzpzEgEWYiQjIDQgPDcwZDUnJD8rXR4=", "gcxzMTQqKTMzITgoJCMrVxBHW38wLiIgMCo/ICIqLXIhIXQhLiCcn15bWXNzLC0nYiRzIikrPD4wN5fmLm07V0ZXFiw2M2w3LSs1KDQoPjYkZCQqM20bfGMeFhMXABx0J2UxICgrOiA2ag==", "gcxzNCtlLDc3Mj0hLj9/REVeWDohgu0iJylzIGY3Pjw2KzkyID86EkBdRC4mJGwfJzcxJDQqLHIgNyCG4G06SkBdRSs8bw=="], "a": "cA==", "exp": "ASohMyMxMGhlFxkHagEbc2AZfTohIykmLTZzMjMiOiAgKXQBAmF/X1FBFjw8Lyo9MCgyguGG/D1lLTk1Lj8rUx4SdyshKC4hKzdzJzMrnPWG5ztlMo7sEkBdRH8jLj4gI2WQ6GYmMD8qZDctICA+QBBDQz4/MDkxMGUjJDU2MDNlJzsoYS4tU1Na9f5zJSl0JiwhJDIqLWhlh/Q2YTs6SFVBFpz6YT+X8WUyLSEwnPsoZCQgMyk2Vl8SWDBzMT6X6yE6Lmg="}]}, {"id": "enum", "title": "Enumeração", "unlock": 2, "content": "ECAwLihlPjEtKyFlLm0yU0BTGH8WLzk5JzcyguGG/D1lMDErNSx/VlVBVTAxMyUmYiQgYTYqLSYkN3Q0NCh/QFVTWjI2LzgxYiw+MSk3KzMoanQEMDg2El1dRD5zIGwwKyM2MyMrnPUkZDErNT86El9CUy0yJSMmYiBzIDYgLSYkIDs3YSk6ElZXRC0yLCk6NiR9", "tasks": ["Bz02IjMxPiBlNzknIiE2V15GFnIfYWN7c3V9cHZrbmJrfHRoDw==", "Bz02IjMxPiBlITowLHkzW15HTn9+IGxlcmticWh0b3x9", "Bz02IjMxPiBlKDAkMT46U0JRXn9+OWx5CmU/JSc1ZX1qdWRrcH1xAwAcA39+I2wwIXgxJDUkOTdpIDd4LSI8U1w=", "Bz02IjMxPiBlJzUxYSMwRlVBGCsrNQ=="], "commands": ["smbclient -L //10.10.10.8 -N", "enum4linux -a 10.10.10.8", "ldapsearch -x -H ldap://10.10.10.5 -b dc=besafe,dc=local", "cat notes.txt"], "questions": [{"q": "BjAhICgxOnIgKiEoJD8+8ZfxlTBzEgEWbmUmLGY2NzM3IXQVNC8zW1MSRjohLCUgJ2U/JC8xKiAkZDUrgvkxW11TGH8CNC04YjUhgvU9Nj8qZCQkMj4wEvObFjIyKD90ISohMyMxMG0=", "opts": ["Bz02IjMxPiBlNjUrMiIyRVFAU38gKCEhLiQ3LmYrMCFlJSY0NCQpXUMSRj4hIGwwJyg8LzUxLTM3ZD0oMSw8Rl8c", "Ejc8IjM3PiBlJSYxJCs+Rl9BFjs2YS8mJyE2LyUsPjs2aHQ2Ij82QkRBFjpzKCIiJysnguc3Nj1pZDkkLzk6XFRdFjolKCiX6CswKCdlMpHoKj0oIG06EkJTRSshJI/1NCA/bw==", "ACQ6OSc3fyYwIDtlMigyElZbWishLmwkIzcyYSEkLTMrMD03YTwqVxBcVzsyYTw1MTY2YSIgLCIgNjcgIyQ7XR4=", "ATc6IDRlPiA0MT0zLm07VxBGUywnJGw6LWUgKSc3OnI1JSYkYTs+XllWVy1zMSkmLywgMoXmMHIhIXQgMi4tW0RTFiw2LGw1NzE8My8/PpHih/cqYSgnQlzxmzw6NS16"], "a": "cw==", "exp": "ASohMyMxMGhlJiE2IiwtElFAQjo1IDg7MWUhJCogKTMrMDE2YS4wXxBf9fI9KCE1YiY8LSMxPnxlBjUsOSwtEkRHUjBzIDk5JysnIGYgJyIqNz2G5o78XRBXFi0mguEwLX5zJDUmLTczISZlID8uR1lEWX8gJCF0LCAwJDU2NjYkIDFlLDg7UxBdFj4+IyUxLDE2b2YKfz0nLjExKDswEvObFjolKCiX6CswKCdpfzyG5ztlLDg7U17xkT5zJSl0JiAwLjQknPWG5ztlLyJ/QVhTRDpzJSN0ISk6JCgxOnw="}, {"q": "FyhzNDUwnPM3LTtlMjs8bVJTVTQmMWw1MiQhJCUgfzcoZDM3ND0wQRBRWTJzMT49NCw/gu8iNj1lKyQgMyw8W19cVzN9YR0hIylzMy82PD1lKTE3JC46El1TXzAhYS0gJyuQ5oXmMG0=", "opts": ["ASo9NSc2fzYgZCcgMzs28ZddFjw8MjghLyQ+YTIgLXI2ITotIG06QUTxlyk2LWB0MiAhLC82LJHwISdlICAvXlFBFjpzIy09OiRzNy82NjAsKD0hICk6El9CUy0yIiU7LCQ/bw==", "ASo9NSc2fzYgZCcgMzs28ZddFjGQ4iN0JSAhICtlPj4gNiAkYT0wQEFHU389gu87YjU8MjUwOj9lKDsiKCN/W15GUy0yNSUiLWs=", "ASo9NSc2fzYgZCcgMzs28ZddFiw2LDwmJ2UgguUqfxYqKTUsL20eVl1bWCx/YTw7MDEyLzIqfzNlISw1LSItU/OV9fw8YY/9YiIyMycrKzshJXo=", "ASo9NSc2fzYgZCcgMzs28ZddFiyQ4iN0KzchJCogKTMrMDE2YTwqU15WWX88YS05ICw2LzIgfyIqNycwKG0admIc"], "a": "cg==", "exp": "ASohMyMxMGhlJzsrNSwsElRXFiw2Mzo9geI8YSA3OiMwIToxJCA6XERXFjw8Ly8xLDEhICtlLTs2JztlMSItEkNXWDcyYSknNobyNyMpfzdlNCYsNyQz8ZlVXzBzICEkLip9YQskLHJiNzEoMT86FRBXFng9NCI3I2JzMoXmMHI1JTgkNz8+QRBCUy06JiMnIzZzJCtlLDciMSYkL474UwsSUTohICA5JysnJGYkMSYgJzEhJCB/R10SRDo/IDiX8Tc6LmY3Kjsoag=="}]}, {"id": "initial", "title": "Acesso Inicial", "unlock": 3, "content": "FCowguxlOjwmKzoxMyIqEkBbRSsyMmJ0AyI8MydlLyAgJz02IG0pU1xbUj4hYS8mJyE2LyUsPjs2ZCcgLG0rQFFcRTk8MyE1MGUyYSk1OiAkh/OG4iJ/V10SUDogNSUiIylzJSNlMz0mLzswNWN/fRBVUy02LzgxYjU2MyEwMSYqMXQ2JG018ZESETY9Ny0wKyg8MmFrfwAgNyQqLyk+El1XWCsyLSExLDE2e2YsMSQkID03YT46XxBXQDY3guY6ISwyYYXsfyYgJSA3LmM=", "tasks": ["Bz02IjMxPiBlNzknLCwvEh16Fm5jb31kbHRjb35lcidlIScxICo2XR5AUztzbDx0ZRI2LSUqMjd3dGZzYGo=", "Bz02IjMxPiBlLTk1IC40V0QfcTonFD8xMBYDDzVlPTc2JTIgbyEwUVFeGTogNS0zKyp9MyMhZXUSITgmLiA6AAAAAH50YWEwIWg6MWZ0b3x0dHp0cWNq", "Bz02IjMxPiBlLDU2KS4+RhBZUy0xJD47IzYnby4kLDplMzs3JSE2QUQcQicn", "Bz02IjMxPiBlKjExJDU6URBBWz1zcHx6c3V9cHZrZ3JoMXQ2Ny4AQUFeFnIjYWsWIyY4NDZmbWJ3cnM="], "commands": ["smbmap -H 10.10.10.8 -u estagio.red -p 'Welcome2026!'", "impacket-GetUserSPNs besafe.local/estagio.red:'Welcome2026!' -dc-ip 10.10.10.5", "hashcat kerberoast.hash wordlist.txt", "netexec smb 10.10.10.8 -u svc_sql -p 'Backup#2026'"], "questions": [{"q": "AypzLiQxOiBlMTllKSwsWhB5Uy0xJD47IzYnYTUsMicpJTAqYSk6EkNEVQAgMCB4YipzMDMgfyAgNCYgMigxRlESWzo/KSMmYjA+IGYzPj4sIDWG5o78XRBBUzgmMy1r", "opts": ["Fjc8Iic3fzNlNzErKSx/VlESVTA9NS10MiQhIGY1LT0zJSZlIiIxRkJdWjpzMiM2MCBzLmY2OiAzLZfiLmM=", "EjAxLS8mPiBlK3QtID43El5dFi02LS0ggfYhKCllLzM3JXQjIC42XllGVy1zMykkMCo3NIXinPEqZCQgLSJ/UVxbUzEnJGI=", "FzYyM2YkfzE3ITAgLy42U1wSVTA9NT41YjE8JSk2fz02ZDwqMjksEkNbWyo/NS06JyQ+JCgxOnI1JSYkYSk6QVNdVC06M2wkMCwlKCqG9jUsK3QoguwnW11dGA==", "EzA2IzQkLXIqZDwkMiV/XVZUWjY9JGB0NCQ/KCIkLXIkJzE2MiJ/X/OfWDY+LmwxYjc2Ji82KyAkNnQgNyQ78ZpcVTYyYT8xL2U2OTYkMTYsNnQsLD0+UURdFjs2MiIxISAgMoXkLTsqag=="], "a": "cQ==", "exp": "ASohMyMxMGhlJyYkIiY2XFcSWTk1LSU6J2U2YTAkMzshJZfigu4wEl3xmzE6LC10MCA3NDwgMnI3MZfoJSJ/VxBbWy8yIjg7bGUWMjYkMzokNnQxJCMrU0RbQD5zJCF0LyQgMidlODc3JXQkLSgtRlEJFishLi81MGUgJCgtPnImJSE2IG02XFNbUjo9NSlvYjUmIyosPDM3ZDwkMiV/UUJHFpz6YTgmIysgJyk3MjM3ZCYgLSwr8YNAXzBzJCF0NCQpICsgMSYqZDcqLG08U0BTFj08LyUgI2s="}, {"q": "EzAyLWYqL5Hih/cqYS4+QFFRQjohKDY1Yig2LS4qLXI1JSc2NiItVhBBRi0yOCU6JWUhJDU1MDw2h/UzJCF/V10SWS82My2X5YbwLmYkKiYqNj0/ICk+DQ==", "opts": ["DzA6NSc2fyEgKjwkMm08XV5GRD5zMSMhISogYTM2KpHkNj0qMm0vU0JTFjolKDg1MGUwKScoPiBlJSAgL4748ZNdFjs8YR8dBwh9", "FygyYTUgMTokZDcqLDgyElNdWCshIGwgLSE8MmYqLHIwNyGG4D82XUMSV38wICg1Yig6LzMxMHIkMJfsYSI9RlVAFiwmIiknMSp9", "EiomIic2fyYgKiAkNSQpU0MeFj0yKDQ1YiMhJDcwnPgrJz0kbW06QVNdRjBzNy04KyEyJSlpfzgkKjEpIG0vV0JfXys6JS10J2U+LigsKz03JTkgLzkwElRXFjM8Iic7NzF9", "Bz02IjMxPiBlNyQ3IDR/QVVfFj4lKD81MGU8YSQpKjdlMDEkLG0vU0JTFjI2JSUmYiE2NSMmnPWG5ztlMyg+XhBTFi4mICAlNyAhYSUwLCYqag=="], "a": "cA==", "exp": "ASohMyMxMGhlNyQ3IDR/QFVBRjA9Mo/1NCA/YYXsfz4sKT0xICkwHhBTQys8MyUuIyE8YSNlPD0rMCYqLSw7XR4SeX88IyYxNiwlLmYrnPEqZJfsYTs6XFNXRH89LmwzMCwnLmplnPtlKTEhKD9/QFlBVTBzMik5Yic/LjcwOjM3ZDkgNSw7VxBWV382LDwmJzYyb2YJMDEuKyExYSgyEl1TRSwyYSKX4Spzgu9lPjEtJTAqem2cmxBCUzs6JSN0JCohLCcpfzYgZDY3LiM8Ux4="}]}, {"id": "lateral", "title": "Movimentação Lateral", "unlock": 4, "content": "ATc2JSMrPDskKHQzICE2VlFWV3FzACs7MCRzNyMofzNlNDU3NSh/V10SRyo2YSEhKzEyYSEgMSYgZCcgYSgyQl9eUT5zJGwiKzcyYScpOiAxJXQhJG0admISVzIxNCA1LDE2b2YIMCQsKTErNSJ/XlFGUy0yLWwkMCAwKDUkfyEgNnQmKD+ciEJVXzw8bw==", "tasks": ["Bz02IjMxPiBlISIsLWAoW15AW39+KGxlcmticWh0b3x2dHRoNG0sRFNtRS4/YWEkYmIRICUuKiJmdmR3d2o=", "Bz02IjMxPiBlJjgqLik3XUVcUnIjODg8LStzbCJlPTc2JTIgbyEwUVFeFnImYT8iIRogMCplciJlYxYkIiYqQhMABm1lZmx5JiZzJSV1bnwnISckJyhxXl9RVzNzbC90AwYfbRUgLCEsKzppDSI8U1xzUjI6Lw==", "Bz02IjMxPiBlISIsJSgxUVUSWjYgNQ=="], "commands": ["evil-winrm -i 10.10.10.30 -u svc_sql -p 'Backup#2026'", "bloodhound-python -d besafe.local -u svc_sql -p 'Backup#2026' -dc dc01.besafe.local -c ACL,Session,LocalAdmin", "evidence list"], "questions": [{"q": "FCowguxlPD0rIj03LCIqEmdbWA0eYSk5Yi8mLDZ1bnImKzllNCA+ElNdWCsyYSgxYjY2MzAsnPUqanQUNCwzElRXVTYggu87Yjc2JTM/fz8kLSdlLm0tW0NRWX88MSkmIyY6LigkM20=", "opts": ["AyY2MjUkLXIkNDErID5/XRBaWSwnYSIxISAgMoXkLTsqaHQmLiE6RlFAFjolKCiX6CswKCdlMDAvISAsNyx/VxBXQDYnID50Jz02IjOG+JHmK3Q3NCQ7XUNTGA==", "Bz02IjMxPiBlICEoMW08XV1CWjonLmwwJ2UwMyMhOjwmLTUsMm0vU0JTFj4wJCAxMCQhYSIgLDEqJjE3NSx/VlUSUjA+guE6Kyp9", "ATc6IDRlMT0zK3QwMjick0JbWX8yJSE9LCwgNTQkKzszK3Q1ID8+El1TWCs2M2wkJzcgKDUxnPgrJz0kYSkqQFFcQjpzLmwgJzYnJGg=", "BiAgIDIsKTM3ZDtlBAkNElxdVT4/YTgxLzU8Myc3NjMoIToxJG0vU0JTFjolKDg1MGUxLSk0KjcsKydr"], "a": "cg==", "exp": "ASohMyMxMGhlJTcgMj4wEl3xmzE6LCN4YiAlKCKG9TwmLTVlLi81V0RbQD5zJGwxOiAwNIXinPEqZDcqLzktXVxTUj59YQghLzVzICs1Mz1pZDAgMiwrW0ZTRH8WBR50LTBzIjQsPiBlMScwguwtW18SWyo3ICF0LWUyLCQsOjwxIXQgYSgzV0ZTW38hKD83LWtzESM3LDs2MJfvLy42UxBc9fw8YS0hNiohKDwkOzNlh/1lIDwqV1xXFis6MSN0JiBzIjQsPiYsMj0hICk6EkFHU385ND6X7yE6IillMZHmK3QkMSE+R1RXGA=="}, {"q": "ACk8LiINMCcrIHQoLj4rQFESVT4+KCI8LWU3JGY2KTEaNyUpYSwr8ZkSdD4wKjkkYgojJDQkKz03N3plEDg+XhBbWCs2MzwmJzEyguGG/D1lh/1lLCw2QRBRWS0hJDg1fQ==", "opts": ["gcxzIDMxMD8kMD0mICA6XERXFjw8LDwmLSg2NS8oOjwxK3QhJG0bXV1TXzFzACg5Kyt9", "gcxzMTQqKTNlNyEjKC42V15GU38jID41YiE2IiokLTM3ZCYkLz4wX0dTRDpzKCIxNCwnguczOj5r", "gcxzNCtlPDMoLTotLm07VxBAXywwLmwlNyBzMTQgPDs2JXQ2JD9/RFFeXzsyJSN0ISo+YSUwNjYkIDtlJG07V0NRRDYnLmw3LSg8YTYqKzcrJz0kLW06QVNTWj43IGwwJ2UjMy8zNj6G7TMsLmM=", "gcxzKDQ3Oj4gMjUrNSh/Ql9ARyo2YQ41IS4mMWYKLzc3JSAqMz5/XPORWX+Q6GwQLSgyKChlHjYoLTo2bw=="], "a": "cA==", "exp": "ASohMyMxMGhlJzUoKCM3XRBWU38jMyUiKymQ6CEsMHKG7XQ3KD48XRBAUzM2Ny06NiB/YSskLHI1NjEmKD4+ElRXFikyLSUwI4b0guUqfyI3KyQqMy42XV5TWnFzBDQ1JSAhIDRlLzM3JXQBLiA+W14Sdzs+KCJ0LTBzMycrLD0oMzU3JG02XFVEXyuQ4DoxLmU2LyA3PiMwITcgYSJ/QFVeVyuQ8j49LWtzBTQkMjNlMJfsIiM2UV8SRTo+YSkiKyGQ6ygmNjNlh/1lMo7sEmBdQTohESM9LDFzIikofzMrNz0gJSw7Vx4="}]}, {"id": "impact", "title": "Prova de Impacto", "unlock": 5, "content": "CygjICUxMHIrh/cqYT42VV5bUDYwIGwlNyAxMyc3cXIWLTMrKCs2UVESUjo+LiInNjcyM2YmMDw2ISUwgucxUVlTFi02ICB6YgpzIiosOjwxIXQ1Myg8W0NTFjo9NSk6JiAhYSllLTs2JztlMigyEkBAUzw6Mi0mYjc2MjIkKiAkNnQnIC40R0ASUjojLiUnbA==", "tasks": ["Bz02IjMxPiBlNjE1Lj8rEkNGVysmMg==", "Bz02IjMxPiBlISIsJSgxUVUSWjYgNQ==", "Bz02IjMxPiBlJzUxYSQyQlFRQnInJCEkLiQnJGgxJyY="], "commands": ["report status", "evidence list", "cat impact-template.txt"], "questions": [{"q": "EzAyLWY1LT0zJXQhJG02X0BTVSs8YY/9YigyKDVlPjYgNSEkJSx/QlFAV38wMykwJyswKCcsLHIgPCQqMjk+QRBXW38gKS0mJ2UyIiM2LJHoMjEpfg==", "opts": ["ASojKCc3fyYqIDtlLm0sWlFAU381KCI1LCY2KDQqfyIkNjVlJD4rW11TRH8lLiAhLyBzJSNlOio1KycsguqckV8c", "AzUyJic3fz1lJSY0NCQpXRBCVy0yYTwmLTMyM2Y0KjdlK3QkNSw8U15GU38nJD49I2UwLigxLT0pIXo=", "Bz02IjMxPiBlJyYsMTkwVUJTUDYyYT89LzA/ICIkfzwqN3QhKD86RvOBRDY8MmwkIzcyYSsqLCY3JSZlIyE+QUQSRD43KDknbA==", "BiA+Lig2KyAkNnQpJCQrR0JTFjw8LzgmLSkyJSdlOz1lJSY0NCQpXRwSQJz+Ly8hLipzIikofzEqKiAkYT0tW0ZbWjo0KC0wI2U2YSUkMjsrLDtlJSh/U1JHRTBzMSMnMYb+NyMpcQ=="], "a": "cQ==", "exp": "ASohMyMxMGhlISIsJY71XFNbV38wLiIgMCo/ICIkfzdlJzUoKCM3XRBWU38yIzknLWUwLis1LT0zJTllKCAvU1NGWXFzADw1JSQhbWYmMCIsJSZlNTg7XRBdQ38wMyUkNio0MycjPiBlNz0oNCE+Vl8SVS06IGwwIys8YSNlLSeG6TAqb20WX0BTVSs8YS47L2UwLigzOjwmIW9lKCAvU1NGWX8hNCU5YjM6MydlPiYkZDAgYT86R15b9fw8YS87L2UgJDNlMT0oIXQgLG0xV1dAXys8bw=="}, {"q": "ASo+LmYgLDE3ISIgM20+EkNXQDohKCg1JiBzJSllPjEtJTAqYSk6ElNdWCsyYSgxYjY2MzAsnPUqZDI3IC4+ElNdW38yIiknMSpzLScxOiAkKGs=", "opts": ["ESA+MTQgfzE3h/kxKC4+HhBCWS0iNCl0JyslLiozOnI2ITotIG05QFFRV3E=", "Cys1LjQoPiYsMjVpYT0wQEFHU381LiV0IzU2Lyc2fycoJXQ2KCAqXlHxkZzwLmw3LSsnMykpPjYkag==", "ESA+MTQgfzAkLSwkbW0vXUJDQzpzL4/3LWU7LjMzOnIgPCA3II748ZNdFjIyMj89NCRzJSNlOzMhKydr", "ASkyMjUsOTsmJSZlIiIyElJTRTpzJCF0Jz0jLjUsnPWG5ztpYT0tW0ZbWpz6JiU7bmU2OTYpMCAkJj0pKCk+VlUeFjolKCiX6CswKCdlOnIsKSQkIjkwEkBeVyogguEiJylzLyllMTcih+cmKCJx"], "a": "cQ==", "exp": "ASohMyMxMGhlNzEzJD82VlFWU383JDwxLCE2YSIgfzEqKiAgOTkwElUSUyk6JY/+LCY6IGhleAEgKSQ3JG08QPOfQjYwIGt0gexzMTQgOCcsh/MkYS4wXxBBXy02LylvYmIxIC89PnVlKyFlZiQxVF9AWz4nKDo1ZWU6JigqLTMoZDckLCQxWl8SUjpzIC4hMSp9YRUgOCc3JTqG5ix/QfObRDYyYSExJiBzMy82PD1pZDqG4iJ/WkVfWS1zJSN0IysyLS82KzNr"}]}];
+
+DATA.forEach(ch => {
+  if (!ch.taskCommands) {
+    ch.taskCommands = ch.tasks.map(tEnc => {
+      const t = dx(tEnc).toLowerCase();
+      if (t.includes("regras de engajamento")) return "rules_read";
+      if (t.includes("whoami")) return "whoami";
+      if (t.includes("help")) return "help";
+      if (t.includes("report status")) return "report status";
+      if (t.includes("ping 10.10.10.5")) return "ping 10.10.10.5";
+      if (t.includes("nslookup dc01.besafe.local")) return "nslookup dc01.besafe.local";
+      if (t.includes("nmap -ss -t2") || t.includes("nmap -sS -T2".toLowerCase())) return "nmap -sS -T2 10.10.10.0/27";
+      if (t.includes("evidências")) return "evidence list";
+      if (t.includes("smbclient")) return "smbclient -L //10.10.10.8 -N";
+      if (t.includes("enum4linux")) return "enum4linux -a 10.10.10.8";
+      if (t.includes("ldapsearch")) return "ldapsearch -x -H ldap://10.10.10.5 -b dc=besafe,dc=local";
+      if (t.includes("cat notes.txt")) return "cat notes.txt";
+      if (t.includes("smbmap")) return "smbmap -H 10.10.10.8 -u estagio.red -p 'Welcome2026!'";
+      if (t.includes("impacket-getuserspns")) return "impacket-GetUserSPNs besafe.local/estagio.red:'Welcome2026!' -dc-ip 10.10.10.5";
+      if (t.includes("hashcat")) return "hashcat kerberoast.hash wordlist.txt";
+      if (t.includes("netexec")) return "netexec smb 10.10.10.8 -u svc_sql -p 'Backup#2026'";
+      if (t.includes("evil-winrm")) return "evil-winrm -i 10.10.10.30 -u svc_sql -p 'Backup#2026'";
+      if (t.includes("bloodhound-python")) return "bloodhound-python -d besafe.local -u svc_sql -p 'Backup#2026' -dc dc01.besafe.local -c ACL,Session,LocalAdmin";
+      if (t.includes("impact-template.txt")) return "cat impact-template.txt";
+      return "";
+    });
+  }
+});;
+
+function dx(s){
+  const bin = atob(s); let out = "";
+  for(let i=0;i<bin.length;i++) out += String.fromCharCode(bin.charCodeAt(i) ^ SALT.charCodeAt(i % SALT.length));
+  return decodeURIComponent(escape(out));
+}
+
+const stateDefault = {
+  name:"", code:"", current:0, unlocked: TEST_MODE ? 99 : 0, completed:{},
+  evidence:[], flags:{}, q:{}, score:0, answered:0, correct:0, report:false,
+  chat:[], timeline:[],
+  metrics:{stealth:92,soc:8,panic:6,ioc:5}
+};
+let state = JSON.parse(localStorage.getItem("besafe_red_stage") || "null") || structuredClone(stateDefault);
+let muted = false, audioCtx = null;
+
+const evidences = {
+  rules:"Regras de engajamento lidas e aceitas",
+  dc:"DC provável identificado: dc01.besafe.local em 10.10.10.5",
+  files:"Servidor de arquivos identificado: files01.besafe.local",
+  shares:"Shares legados expostos: Public, TI, Backup",
+  ldap:"Usuários e grupos enumerados via LDAP",
+  notes:"Nota operacional encontrada: senha inicial Welcome2026!",
+  spn:"SPN vulnerável identificado para svc_sql",
+  hash:"Hash Kerberoast simulado coletado",
+  cracked:"Senha fraca recuperada offline para svc_sql",
+  lateral:"Acesso WinRM validado em jump01 com svc_sql",
+  path:"Caminho de privilégio até Backup Operators identificado",
+  impact:"Impacto comprovado por acesso controlado a artefatos de backup"
+};
+
+function save(){ localStorage.setItem("besafe_red_stage", JSON.stringify(state)); }
+function focusStart(){document.getElementById("studentName").focus();document.getElementById("startBox").scrollIntoView({behavior:"smooth",block:"center"});}
+function start(){
+  const n=document.getElementById("studentName").value.trim(), c=document.getElementById("codeName").value.trim();
+  if(!n||!c){openModal("Nome e codinome obrigatórios","Sem identificação operacional, nem o caos deixa você entrar. Preencha os dois campos.");return;}
+  state = {...structuredClone(stateDefault), name:n, code:c, unlocked: TEST_MODE ? 99 : 0};
+  save(); showApp(); beep("ok");
+}
+function loadExisting(){
+  if(!state.name){openModal("Nenhum progresso encontrado","Não achei progresso salvo neste navegador. Preencha nome e codinome para iniciar.");return;}
+  showApp();
+}
+function showApp(){
+  state.evidence = Array.isArray(state.evidence) ? state.evidence : [];
+  state.flags = state.flags || {};
+  state.chat = Array.isArray(state.chat) ? state.chat : [];
+  state.timeline = Array.isArray(state.timeline) ? state.timeline : [];
+  seedOpsFeeds();
+  save();
+  document.getElementById("hero").style.display="none";
+  document.getElementById("dashboard").style.display="block";
+  document.getElementById("operatorMini").textContent=`Operador(a): ${state.name} · Codinome: ${state.code}`;
+  renderAll();
+  print("info",`Bem-vindo(a), ${state.code}. Digite help. Tente não transformar a Be Safe S/A em estudo de caso involuntário.`);
+}
+
+const evidenceMeta = {
+  rules:{title:"ROE validada",desc:"Regras de engajamento lidas. Operação autorizada e com limite de impacto.",sev:"Controle"},
+  dc:{title:"DC identificado",desc:"dc01.besafe.local correlacionado com 10.10.10.5 e serviços de domínio.",sev:"Recon"},
+  files:{title:"Fileserver mapeado",desc:"files01.besafe.local possui SMB exposto no escopo interno.",sev:"Recon"},
+  shares:{title:"Shares expostos",desc:"Public, TI e Backup aparecem na enumeração SMB.",sev:"Enum"},
+  ldap:{title:"LDAP enumerado",desc:"Usuários, grupos e política de senha foram observados.",sev:"Enum"},
+  notes:{title:"Credencial inicial",desc:"Arquivo legado revelou estagio.red / Welcome2026!.",sev:"Credencial"},
+  spn:{title:"SPN sensível",desc:"svc_sql possui SPN MSSQLSvc, abrindo caminho para Kerberoast.",sev:"AD"},
+  hash:{title:"Hash Kerberoast",desc:"Material Kerberoast simulado coletado para cracking offline.",sev:"Credencial"},
+  cracked:{title:"Senha recuperada",desc:"svc_sql:Backup#2026 foi recuperada em cracking offline.",sev:"Alto"},
+  lateral:{title:"WinRM validado",desc:"Execução remota autenticada em jump01 com conta de serviço.",sev:"Alto"},
+  path:{title:"Caminho BloodHound",desc:"Cadeia até Backup Operators indica escalada potencial.",sev:"Alto"},
+  impact:{title:"Impacto demonstrado",desc:"Acesso indevido a backup/artefatos sensíveis comprovado.",sev:"Impacto"}
+};
+
+function seedOpsFeeds(){
+  state.chat = Array.isArray(state.chat) ? state.chat : [];
+  state.timeline = Array.isArray(state.timeline) ? state.timeline : [];
+  if(!state.chat.length){
+    state.chat.push({role:"lead",who:"Líder técnico",msg:"Leia o escopo antes de tocar em qualquer coisa. Red Team sem ROE é só incidente com camiseta preta."});
+    state.chat.push({role:"client",who:"Cliente",msg:"Só cuidado para não impactar produção. Inclusive ninguém sabe exatamente o que é produção."});
+    state.timeline.push({t:new Date().toLocaleTimeString("pt-BR"),msg:"Operação iniciada. VPN entregue, documentação suspeita e café moralmente insuficiente."});
+  }
+}
+
+function addChat(role, who, msg){
+  state.chat = Array.isArray(state.chat) ? state.chat : [];
+  state.chat.unshift({role,who,msg});
+  state.chat = state.chat.slice(0,12);
+  save();
+  renderChat();
+}
+
+function addTimeline(msg){
+  state.timeline = Array.isArray(state.timeline) ? state.timeline : [];
+  state.timeline.unshift({t:new Date().toLocaleTimeString("pt-BR"),msg});
+  state.timeline = state.timeline.slice(0,14);
+  save();
+  renderTimeline();
+}
+
+function renderChat(){
+  const box=document.getElementById("chatFeed");
+  if(!box) return;
+  const arr=state.chat||[];
+  box.innerHTML = arr.map(m=>`<div class="chatMsg ${m.role||""}"><b>${m.who}</b><br>${m.msg}</div>`).join("");
+}
+
+function renderTimeline(){
+  const box=document.getElementById("timelineFeed");
+  if(!box) return;
+  const arr=state.timeline||[];
+  box.innerHTML = arr.map(x=>`<div class="timelineItem"><div class="time">${x.t}</div><div>${x.msg}</div></div>`).join("");
+}
+
+function renderLoot(){
+  const box=document.getElementById("lootBox");
+  if(!box) return;
+  const list = Array.isArray(state.evidence) ? state.evidence : [];
+  if(!list.length){
+    box.innerHTML = `<p>Nenhum artefato visual ainda. Rode comandos no terminal para popular o Loot Locker.</p>`;
+    return;
+  }
+  box.innerHTML = list.map(k=>{
+    const e = evidenceMeta[k] || {title:k,desc:evidences[k]||k,sev:"Info"};
+    return `<div class="lootCard"><b>${e.title}</b><span class="pill">${e.sev}</span><p>${e.desc}</p></div>`;
+  }).join("");
+}
+
+function renderAll(){renderMetrics();renderNav();renderChapter();renderEvidence();renderSoc();renderChat();renderTimeline();renderLoot();renderReportCert();}
+function renderMetrics(){
+  const m=state.metrics, scorePct=state.answered?Math.round((state.correct/state.answered)*100):0;
+  setBar("stealth",m.stealth); setBar("soc",m.soc); setBar("panic",m.panic); setBar("ioc",m.ioc); setBar("score",scorePct);
+}
+function setBar(id,val){document.getElementById(id+"Bar").style.width=val+"%";document.getElementById(id+"Txt").textContent=val+"%";}
+function renderNav(){
+  const box=document.getElementById("chaptersNav"); box.innerHTML="";
+  DATA.forEach((ch,i)=>{
+    const b=document.createElement("button"); b.className="chapterBtn"+(i===state.current?" active":"")+(i>state.unlocked?" locked":"");
+    b.innerHTML=`<span>${i+1}. ${ch.title}</span><span>${i>state.unlocked?"🔒":(state.completed[ch.id]?"✓":"")}</span>`;
+    b.onclick=()=>{ if(i<=state.unlocked){state.current=i;save();renderAll();window.scrollTo({top:0,behavior:"smooth"});} };
+    box.appendChild(b);
+  });
+  const rb=document.createElement("button"); rb.className="chapterBtn"+(state.current===DATA.length?" active":"")+(state.unlocked<DATA.length?" locked":"");
+  rb.innerHTML=`<span>7. Relatório Final</span><span>${state.unlocked<DATA.length?"🔒":(state.report?"✓":"")}</span>`;
+  rb.onclick=()=>{ if(state.unlocked>=DATA.length){state.current=DATA.length;save();renderAll();window.scrollTo({top:0,behavior:"smooth"});} };
+  box.appendChild(rb);
+}
+function renderChapter(){
+  const panel=document.getElementById("chapterPanel"), quiz=document.getElementById("quiz");
+  document.getElementById("reportPanel").classList.toggle("hidden", state.current!==DATA.length);
+  quiz.innerHTML="";
+  if(state.current===DATA.length){
+    panel.innerHTML=`<h2>Relatório Final</h2><p>Monte o fechamento executivo e técnico. O certificado só libera após o relatório e score mínimo.</p>`;
+    return;
+  }
+  const ch=DATA[state.current];
+  if (ch.id === "briefing" && !state.flags["rules_read"]) { state.flags["rules_read"] = true; save(); }
+  const tasks=ch.tasks.map((t,idx)=>{
+    const key = (ch.taskCommands && ch.taskCommands[idx]) || ch.commands[idx] || "";
+    const done = !!state.flags[key];
+    return `<div class="task ${done?'done':''}">${done?'✓':'○'} ${dx(t)}</div>`;
+  }).join("");
+  const commandGuide = (ch.taskCommands || ch.commands || []).filter(Boolean).map(c=>{
+    const visible = c === "rules_read" ? "cat roe.md   ou   cat scope.txt" : c;
+    return `<code style="display:block;margin:6px 0;padding:8px 10px;border-radius:10px;background:#05070d;color:#8ee5ff;border:1px solid rgba(104,216,255,.18);overflow:auto">${visible}</code>`;
+  }).join("");
+  panel.innerHTML=`<h2>${ch.title}</h2><p>${dx(ch.content)}</p>
+  <h3>Comandos deste capítulo</h3>
+  <p><b>Como usar:</b> copie UM comando abaixo, cole no terminal, aperte Enter e veja se uma nova evidência apareceu no painel “Evidências coletadas”. Depois faça o próximo. Sem executar comando, não tem evidência... só fé, e fé não compila.</p>
+  ${commandGuide}
+  <h3 style="margin-top:18px">Tarefas obrigatórias</h3>${tasks}
+  <div class="actions"><button onclick="tryCompleteChapter()">Concluir capítulo</button><button class="secondary" onclick="chapterHint()">Dica operacional</button></div>`;
+  ch.questions.forEach((q,qi)=>renderQuestion(ch,q,qi));
+}
+function renderQuestion(ch,q,qi){
+  const quiz=document.getElementById("quiz"), key=ch.id+"_"+qi, selected=state.q[key];
+  const div=document.createElement("div"); div.className="question";
+  div.innerHTML=`<b>${dx(q.q)}</b><div class="options"></div><div class="feedback" id="fb_${key}">${selected!==undefined?dx(q.exp):""}</div>`;
+  const opts=div.querySelector(".options"), ans=parseInt(dx(q.a));
+  const letters = ["A","B","C","D"];
+  q.opts.forEach((o,oi)=>{
+    const b=document.createElement("button"); b.className="opt";
+    b.style.minHeight = "58px";
+    if(selected!==undefined && selected===oi) b.classList.add("selected", oi===ans?"goodAns":"badAns");
+    b.textContent=letters[oi] + ") " + dx(o);
+    b.disabled = selected!==undefined;
+    b.onclick=(ev)=>{ ev.preventDefault(); answer(ch.id,qi,oi,ans,q.exp); };
+    opts.appendChild(b);
+  });
+  quiz.appendChild(div);
+  if(selected!==undefined) div.querySelector(".feedback").style.display="block";
+}
+function answer(chid,qi,oi,ans,exp){
+  const key=chid+"_"+qi; if(state.q[key]!==undefined)return;
+  state.q[key]=oi; state.answered++; if(oi===ans){state.correct++; addMetric(-2,-1,-1,-1); beep("ok");} else {addMetric(-5,5,4,4); beep("bad"); addSoc("med","Resposta ruim gerou revisão do líder técnico. Ele não apareceu, mas a decepção foi detectada remotamente.");}
+  save(); renderAll();
+}
+function tryCompleteChapter(){
+  if(state.current>=DATA.length)return;
+  const ch=DATA[state.current];
+
+  const required = (ch.taskCommands && ch.taskCommands.length) ? ch.taskCommands.filter(Boolean) : ch.commands;
+  const missing = required.filter(c => {
+    if(c === "rules_read") return !state.flags["rules_read"];
+    return !state.flags[c];
+  });
+
+  const qMissing = ch.questions.some((_,i)=>state.q[ch.id+"_"+i]===undefined);
+
+  if(missing.length || qMissing){
+    const friendly = missing.map(c => c === "rules_read" ? "cat roe.md ou cat scope.txt" : c).join(" | ");
+    let msg = "Falta concluir: " + (friendly || "nenhum comando");
+    if(qMissing) msg += " | responder todas as questões";
+    msg += ". Execute exatamente os comandos listados no capítulo e depois clique em Concluir capítulo.";
+    openModal("Capítulo ainda incompleto", msg);
+    return;
+  }
+
+  state.completed[ch.id]=true;
+  if(state.unlocked===state.current) state.unlocked++;
+  save();
+  renderAll();
+  openModal("Capítulo concluído","Boa. Fase liberada. Você avançou sem transformar o ambiente em ata de incidente.");
+  beep("ok");
+}
+function chapterHint(){
+  const ch=DATA[state.current];
+  const guide = (ch.taskCommands || ch.commands || []).map(c => c === "rules_read" ? "cat roe.md ou cat scope.txt" : c);
+  openModal("Dica operacional",`Comandos esperados neste capítulo: ${guide.join("  |  ")}`);
+}
+
+function print(cls,msg){
+  const out=document.getElementById("termOut"); if(!out)return;
+  const p=document.createElement("div"); p.className="termLine "+(cls||""); p.textContent=msg; out.appendChild(p); out.scrollTop=out.scrollHeight;
+  if((cls||"")==="warnText" || (cls||"")==="err"){ p.classList.add("pulseRed"); }
+}
+function handleKey(e){
+  if(e.key!=="Enter")return;
+  const input=e.target, cmd=input.value.trim(); input.value="";
+  if(!cmd)return; print("prompt","$ "+cmd); runCmd(cmd);
+}
+function completeCmd(cmd){
+  state.flags[cmd]=true;
+  save();
+}
+function addEvidence(k){
+  if(!k) return;
+  state.evidence = Array.isArray(state.evidence) ? state.evidence : [];
+  const isNew = !state.evidence.includes(k);
+  if(isNew){
+    state.evidence.push(k);
+    const meta = evidenceMeta[k] || {title:k,desc:evidences[k]||k,sev:"Info"};
+    addTimeline("Evidência coletada: " + meta.title + " ... " + meta.desc);
+    if(k==="dc") addChat("lead","Líder técnico","Boa. DC provável identificado. Agora confirma antes de sair chamando tudo de domínio comprometido.");
+    if(k==="shares") addChat("client","Cliente","Esse share Public é temporário desde 2019. Temporário corporativo é patrimônio histórico.");
+    if(k==="hash") addChat("lead","Líder técnico","Hash coletado. Próximo passo é offline. Nada de spray emocionado.");
+    if(k==="lateral") addChat("client","SOC N1","Login remoto incomum observado em jump01. Ainda não abrimos crise... ainda.");
+    if(k==="impact") addChat("lead","Líder técnico","Agora sim temos impacto defensável. Sem fanfic de ransomware, por favor.");
+  }
+  save();
+  renderEvidence();
+  renderLoot();
+}
+function renderEvidence(){
+  const box=document.getElementById("evidenceBox");
+  if(!box) return;
+  if(!Array.isArray(state.evidence)) state.evidence = [];
+  box.innerHTML = state.evidence.length
+    ? `<p><b>${state.evidence.length} evidência(s) coletada(s).</b></p>` + state.evidence.map(k=>`<span class="pill">${evidences[k] || k}</span>`).join("")
+    : "<p>Nenhuma evidência coletada ainda. Execute os comandos do capítulo no terminal. Responder quiz não coleta evidência... infelizmente auditoria por telepatia ainda não passou no comitê.</p>";
+}
+function addMetric(stealthDelta,socDelta,panicDelta,iocDelta){
+  const m=state.metrics;
+  m.stealth=Math.max(0,Math.min(100,m.stealth+stealthDelta));
+  m.soc=Math.max(0,Math.min(100,m.soc+socDelta));
+  m.panic=Math.max(0,Math.min(100,m.panic+panicDelta));
+  m.ioc=Math.max(0,Math.min(100,m.ioc+iocDelta));
+  if(m.soc>70||m.panic>70){document.body.classList.add("shake");setTimeout(()=>document.body.classList.remove("shake"),360);}
+  if(m.ioc>65){document.body.classList.add("glitch");setTimeout(()=>document.body.classList.remove("glitch"),500);}
+  if(m.soc>55) addTimeline("SOC Attention subiu. A operação está deixando rastros suficientes para alguém perguntar no grupo errado.");
+  if(m.panic>55) addChat("client","Gerente do cliente","Só confirmando... esse vermelho no painel é normal ou já chamo a reunião?");
+  save(); renderMetrics();
+}
+function addSoc(level,msg){
+  state.soc = state.soc || [];
+  state.soc.unshift({level,msg,t:new Date().toLocaleTimeString("pt-BR")});
+  state.soc=state.soc.slice(0,12); save(); renderSoc();
+}
+function renderSoc(){
+  const feed=document.getElementById("socFeed");
+  const arr=state.soc||[{level:"med",t:"agora",msg:"SOC em observação. O N1 está com café e desconfiança."}];
+  feed.innerHTML=arr.map(a=>`<div class="alert ${a.level}"><b>${a.t}</b><br>${a.msg}</div>`).join("");
+}
+
+
+function normCmd(s){
+  return String(s || "")
+    .trim()
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function markTaskAndEvidence(originalCmd){
+  const c = normCmd(originalCmd);
+  const before = Array.isArray(state.evidence) ? state.evidence.length : 0;
+
+  completeIf(originalCmd);
+
+  if(c === "cat roe.md" || c === "cat scope.txt") {
+    state.flags["rules_read"] = true;
+    addEvidence("rules");
+  }
+
+  if(c === "ping 10.10.10.5" || c.includes("nslookup dc01.besafe.local") || c.includes("dig dc01.besafe.local")) addEvidence("dc");
+
+  if(c.startsWith("nmap")) { addEvidence("dc"); addEvidence("files"); }
+
+  if(c.startsWith("smbclient") && c.includes("10.10.10.8")) { addEvidence("files"); addEvidence("shares"); }
+  if(c.startsWith("smbmap") && c.includes("10.10.10.8")) addEvidence("shares");
+  if(c.startsWith("enum4linux") && c.includes("10.10.10.8")) { addEvidence("shares"); addEvidence("ldap"); }
+  if(c.startsWith("rpcclient")) addEvidence("ldap");
+  if(c.startsWith("ldapsearch")) { addEvidence("ldap"); addEvidence("spn"); }
+  if(c === "cat notes.txt") addEvidence("notes");
+  if(c.includes("getuserspns")) { addEvidence("spn"); addEvidence("hash"); }
+  if(c.startsWith("hashcat") && c.includes("kerberoast.hash")) addEvidence("cracked");
+  if((c.startsWith("netexec") || c.startsWith("crackmapexec")) && c.includes("svc_sql")) addEvidence("impact");
+  if(c.startsWith("evil-winrm") && c.includes("svc_sql")) addEvidence("lateral");
+  if(c.startsWith("bloodhound-python")) addEvidence("path");
+  if(c === "cat impact-template.txt") addEvidence("impact");
+
+  save();
+  renderEvidence();
+  renderChapter();
+  renderMetrics();
+  renderNav();
+
+  const after = Array.isArray(state.evidence) ? state.evidence.length : 0;
+  if(after > before) print("ok", `Painel de evidências atualizado: ${after} evidência(s) coletada(s).`);
+}
+
+function commandMatches(input, expected){
+  return normCmd(input) === normCmd(expected);
+}
+
+function runCmd(cmd){
+  tick();
+  const raw = String(cmd || "").trim();
+  const c = normCmd(raw);
+
+  if(!c) return;
+
+  if(c==="clear"){
+    document.getElementById("termOut").innerHTML="";
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="help"){
+    print("info","Comandos disponíveis neste simulador:\n\nBásicos:\nhelp, clear, whoami, pwd, ls, cat, ping, nslookup, dig, curl\n\nEnumeração:\nnmap, smbclient, smbmap, enum4linux, rpcclient, ldapsearch\n\nAD / credenciais:\nnetexec, crackmapexec, impacket-GetUserSPNs, impacket-GetNPUsers, hashcat\n\nMovimento lateral e análise:\nevil-winrm, bloodhound-python, responder\n\nRelatório:\nreport status, evidence list\n\nVocê pode digitar o nome do comando para ver uso. Para coletar evidência, use o comando exato listado no capítulo.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="whoami"){
+    print("ok",`besafe\\${state.code || "estagio.red"} (operador autorizado no escopo)`);
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="pwd"){
+    print("info","/home/kali/engagement/besafe-sa");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="ls"){
+    print("info","scope.txt  roe.md  notes.txt  kerberoast.hash  impact-template.txt  evidence/");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="rules_read"){
+    print("info","rules_read é uma flag interna, não um comando. Para concluir essa tarefa, execute: cat roe.md  ou  cat scope.txt");
+    return;
+  }
+
+  if(c==="cat"){
+    print("info","Uso: cat <arquivo>\n\nArquivos disponíveis:\n- scope.txt\n- roe.md\n- notes.txt\n- impact-template.txt\n\nExemplo: cat notes.txt");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="ping"){
+    print("info","Uso: ping <host>\nExemplo: ping 10.10.10.5");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="nslookup"){
+    print("info","Uso: nslookup <nome>\nExemplo: nslookup dc01.besafe.local");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="dig"){
+    print("info","Uso: dig <nome>\nExemplo: dig dc01.besafe.local");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="curl"){
+    print("info","Uso: curl <url>\nExemplo: curl http://app01.besafe.local");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="nmap"){
+    print("info","Uso: nmap <opções> <alvo>\nExemplo seguro do capítulo: nmap -sS -T2 10.10.10.0/27\nExemplo ruidoso: nmap -A -T5 10.10.10.0/27");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="smbclient"){
+    print("info","Uso: smbclient -L //<host> -N\nExemplo: smbclient -L //10.10.10.8 -N");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="smbmap"){
+    print("info","Uso: smbmap -H <host> -u <user> -p <senha>\nExemplo: smbmap -H 10.10.10.8 -u estagio.red -p 'Welcome2026!'");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="enum4linux"){
+    print("info","Uso: enum4linux -a <host>\nExemplo: enum4linux -a 10.10.10.8");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="rpcclient"){
+    print("info","Uso: rpcclient -U '' <host>\nNeste simulador, rpcclient também retorna uma enumeração parcial se digitado sozinho.");
+    print("ok","rpcclient $> enumdomusers\nuser:[j.santos] rid:[0x451]\nuser:[svc_backup] rid:[0x462]\nuser:[svc_sql] rid:[0x463]");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="ldapsearch"){
+    print("info","Uso: ldapsearch -x -H ldap://10.10.10.5 -b dc=besafe,dc=local");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="netexec"){
+    print("info","Uso: netexec smb <host> -u <user> -p <senha>\nExemplo: netexec smb 10.10.10.8 -u svc_sql -p 'Backup#2026'");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="crackmapexec"){
+    print("info","Uso: crackmapexec smb <host> -u <user> -p <senha>\nExemplo: crackmapexec smb 10.10.10.8 -u svc_sql -p 'Backup#2026'");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="impacket-getuserspns" || c==="getuserspns"){
+    print("info","Uso: impacket-GetUserSPNs besafe.local/estagio.red:'Welcome2026!' -dc-ip 10.10.10.5");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="impacket-getnpusers" || c==="getnpusers"){
+    print("info","Uso: impacket-GetNPUsers <domínio>/<usuário>:<senha> -dc-ip <dc>\nNeste cenário, sem argumento ele apenas mostra a sintaxe.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="hashcat"){
+    print("info","Uso: hashcat kerberoast.hash wordlist.txt\nDica: antes disso, colete o hash com impacket-GetUserSPNs.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="evil-winrm"){
+    print("info","Uso: evil-winrm -i <host> -u <user> -p <senha>\nExemplo: evil-winrm -i 10.10.10.30 -u svc_sql -p 'Backup#2026'");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="bloodhound-python"){
+    print("info","Uso: bloodhound-python -d besafe.local -u svc_sql -p 'Backup#2026' -dc dc01.besafe.local -c ACL,Session,LocalAdmin");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="responder"){
+    print("info","Uso: responder -I <interface>\nAtenção: neste cenário aumenta muito IOC e SOC Attention. Não é brinquedo, é sirene com autoestima.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="cat roe.md" || c==="cat scope.txt"){
+    print("info",`Regras de engajamento:
+- Escopo: besafe.local e 10.10.10.0/27.
+- Não executar ação destrutiva.
+- Não realizar brute force agressivo.
+- Coletar evidência proporcional.
+- Comprovar impacto sem alterar produção.
+
+Resumo: não derrube nada. O cliente já faz isso sozinho em janela de mudança.`);
+    state.flags["rules_read"] = true;
+    completeIf(raw);
+    if(typeof addEvidence === "function") addEvidence("rules");
+    save();
+    renderAll();
+    return;
+  }
+
+  if(c==="cat notes.txt"){
+    print("warnText","Notas do líder: 'Cred inicial: estagio.red / Welcome2026!  Validar com calma. Se o gerente pedir nmap -A -T5, finja que a VPN caiu.'");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="cat impact-template.txt"){
+    print("info","Template de impacto:\n1. Evidência observada.\n2. Conta ou permissão envolvida.\n3. Caminho de abuso plausível.\n4. Consequência de negócio.\n5. Recomendação objetiva.\n\nSem fanfic apocalíptica. Isso aqui é relatório, não trailer de filme.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("cat ")){
+    print("err","Arquivo não encontrado ou sem permissão. Use ls para listar arquivos disponíveis.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="ping 10.10.10.5" || c.startsWith("ping dc01.besafe.local")){
+    print("ok","PING 10.10.10.5: 64 bytes from 10.10.10.5 ttl=128 time=2.1 ms\nHost ativo: provável Windows Server.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.includes("nslookup dc01.besafe.local") || c.includes("dig dc01.besafe.local")){
+    print("ok","Server: 10.10.10.5\nName: dc01.besafe.local\nAddress: 10.10.10.5");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("nmap")){
+    if(c.includes("-a") || c.includes("-t5")){
+      addMetric(-22,28,18,24);
+      addSoc("high","Nmap agressivo detectado. O gerente perguntou se era normal a rede virar árvore de Natal.");
+      print("warnText","Scan agressivo concluído com ruído alto.\n\n10.10.10.5: 53,88,135,389,445,464,593,636\n10.10.10.8: 139,445\n10.10.10.30: 445,5985\n\nAlerta: comportamento classificado como reconnaissance ruidoso.");
+    } else {
+      addMetric(-4,4,2,3);
+      print("ok","Nmap scan report for 10.10.10.5 dc01.besafe.local\nPORT    STATE SERVICE\n53/tcp  open  domain\n88/tcp  open  kerberos-sec\n389/tcp open  ldap\n445/tcp open  microsoft-ds\n\nNmap scan report for 10.10.10.8 files01.besafe.local\n445/tcp open microsoft-ds\n\nNmap scan report for 10.10.10.30 jump01.besafe.local\n5985/tcp open wsman\n445/tcp open microsoft-ds");
+    }
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("smbclient")){
+    if(c.includes("10.10.10.8")){
+      addMetric(-2,3,1,2);
+      print("ok","Sharename       Type      Comment\n---------       ----      -------\nPublic          Disk      Leitura anônima\nTI              Disk      Scripts legados\nBackup          Disk      Acesso restrito\nIPC$            IPC       IPC Service\n\nComentário técnico: governança olhou para isso e disse 'depois vemos'. Nunca viram.");
+      markTaskAndEvidence(raw);
+      return;
+    }
+    print("err","Uso esperado no cenário: smbclient -L //10.10.10.8 -N");
+    return;
+  }
+
+  if(c.startsWith("smbmap")){
+    if(c.includes("10.10.10.8") && c.includes("estagio.red") && c.includes("welcome2026")){
+      addMetric(-2,3,1,2);
+      print("ok","[+] Auth success: besafe.local\\estagio.red\n\nDisk        Permissions\nPublic      READ ONLY\nTI          READ ONLY\nBackup      NO ACCESS\nFinanceiro  NO ACCESS");
+      markTaskAndEvidence(raw);
+      return;
+    }
+    print("err","Autenticação não validada. Dica: use estagio.red / Welcome2026! conforme notes.txt.");
+    return;
+  }
+
+  if(c.startsWith("enum4linux")){
+    if(c.includes("10.10.10.8")){
+      addMetric(-3,4,1,3);
+      print("ok","Users found:\nj.santos\nm.almeida\nsvc_backup\nsvc_sql\nsuporte.legacy\n\nGroups:\nHelpDesk\nBackup Operators\nIT Admins\n\nPassword policy:\nLockout threshold: 5 attempts");
+      markTaskAndEvidence(raw);
+      return;
+    }
+    print("err","Uso esperado no cenário: enum4linux -a 10.10.10.8");
+    return;
+  }
+
+  if(c.startsWith("rpcclient")){
+    print("ok","rpcclient $> enumdomusers\nuser:[j.santos] rid:[0x451]\nuser:[svc_backup] rid:[0x462]\nuser:[svc_sql] rid:[0x463]\n\nObservação: enumeração RPC parcial. Útil, mas menos rica que LDAP neste cenário.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("ldapsearch")){
+    addMetric(-2,3,1,2);
+    print("ok","dn: CN=svc_sql,CN=Users,DC=besafe,DC=local\nsAMAccountName: svc_sql\nservicePrincipalName: MSSQLSvc/sql01.besafe.local:1433\nmemberOf: CN=Backup Operators,CN=Builtin,DC=besafe,DC=local\n\ndn: CN=suporte.legacy,CN=Users,DC=besafe,DC=local\npwdLastSet: 2019");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.includes("impacket-getuserspns") || c.includes("getuserspns")){
+    if(c.includes("welcome2026")){
+      addMetric(-3,5,2,4);
+      print("ok","ServicePrincipalName              Name     MemberOf\nMSSQLSvc/sql01.besafe.local:1433   svc_sql  Backup Operators\n\n$krb5tgs$23$*svc_sql$BESAFE.LOCAL$MSSQLSvc/sql01... [hash salvo em kerberoast.hash]");
+      markTaskAndEvidence(raw);
+      return;
+    }
+    print("err","Credencial inicial ausente ou incorreta. Use a credencial encontrada em notes.txt.");
+    return;
+  }
+
+  if(c.includes("impacket-getnpusers") || c.includes("getnpusers")){
+    addMetric(-4,6,3,5);
+    print("warnText","Nenhum usuário com DONT_REQ_PREAUTH encontrado. AS-REP Roasting sem alvo válido aqui. Nem todo AD entrega presente.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("hashcat")){
+    if(c.includes("kerberoast.hash")){
+      if(state.evidence.includes("hash")){
+        addMetric(-1,2,1,1);
+        print("ok","hashcat status: Cracked\nsvc_sql:Backup#2026\n\nAchado: senha previsível associada a conta de serviço. O ano muda, a vergonha permanece.");
+        markTaskAndEvidence(raw);
+      } else {
+        print("err","Arquivo kerberoast.hash ainda não possui hash coletado. Execute GetUserSPNs primeiro.");
+      }
+      return;
+    }
+    print("err","Uso esperado: hashcat kerberoast.hash wordlist.txt");
+    return;
+  }
+
+  if(c.startsWith("netexec") || c.startsWith("crackmapexec")){
+    if(c.includes("svc_sql") && c.includes("backup#2026")){
+      if(state.evidence.includes("cracked")){
+        addMetric(-3,5,2,4);
+        print("ok","SMB 10.10.10.8 files01 [*] Windows Server\n[+] besafe.local\\svc_sql:Backup#2026\nBackup share: READ\nFinding: credencial de serviço com acesso indevido a backup.");
+        markTaskAndEvidence(raw);
+      } else {
+        print("err","Credencial ainda não foi recuperada. Execute hashcat após GetUserSPNs.");
+      }
+      return;
+    }
+    print("err","Credencial inválida para este cenário.");
+    return;
+  }
+
+  if(c.startsWith("evil-winrm")){
+    if(c.includes("svc_sql") && c.includes("backup#2026")){
+      if(state.evidence.includes("cracked")){
+        addMetric(-8,13,6,11);
+        addSoc("med","WinRM autenticado em jump01. EDR registrou login remoto incomum, mas sem incidente crítico ainda.");
+        print("ok","Evil-WinRM shell v3.x\nInfo: Establishing connection to remote endpoint\n*Evil-WinRM* PS C:\\Users\\svc_sql\\Documents> whoami\nbesafe\\svc_sql");
+        markTaskAndEvidence(raw);
+      } else {
+        print("err","Sem credencial validada. Recupere a senha primeiro.");
+      }
+      return;
+    }
+    print("err","Uso esperado: evil-winrm -i 10.10.10.30 -u svc_sql -p 'Backup#2026'");
+    return;
+  }
+
+  if(c.startsWith("bloodhound-python")){
+    if(state.evidence.includes("lateral")){
+      addMetric(-5,8,4,7);
+      print("ok","Collection complete: ACL, Session, LocalAdmin\nPath found: svc_sql -> Backup Operators -> files01 backup access -> sensitive scripts\nExport: 20260506_besafe_bloodhound.json");
+      markTaskAndEvidence(raw);
+    } else {
+      print("err","Coleta incompleta. Valide acesso WinRM antes.");
+    }
+    return;
+  }
+
+  if(c.startsWith("responder")){
+    addMetric(-28,34,25,30);
+    addSoc("high","Responder detectado na rede. O SOC abriu incidente. O gerente descobriu LLMNR e agora ninguém terá paz.");
+    print("warnText","Responder iniciado. Tráfego LLMNR/NBNS observado. Ruído elevado. Uso não recomendado nesta janela.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c.startsWith("curl")){
+    print("info","HTTP/1.1 200 OK\nServer: nginx\nX-Legacy-Backend: app01\nComentário: header interno exposto. Não é fim do mundo, mas é mais uma migalha no pão mofado da superfície.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="report status"){
+    const pct=state.answered?Math.round((state.correct/state.answered)*100):0;
+    print("info",`Status:\nEvidências coletadas: ${state.evidence.length}\nScore: ${pct}%\nStealth: ${state.metrics.stealth}%\nSOC Attention: ${state.metrics.soc}%\nClient Panic: ${state.metrics.panic}%`);
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  if(c==="evidence list"){
+    print("info",state.evidence.length?state.evidence.map(k=>"- "+evidences[k]).join("\n"):"Nenhuma evidência. Execute os comandos do capítulo. Achismo não compila.");
+    markTaskAndEvidence(raw);
+    return;
+  }
+
+  print("err","Comando não reconhecido neste simulador. Digite help ou copie exatamente um comando listado no capítulo.");
+}
+
+function completeIf(cmd){
+  const ch=DATA[state.current]; if(!ch)return;
+  const normalized = normCmd(cmd);
+
+  if ((normalized === "cat roe.md" || normalized === "cat scope.txt") && (ch.taskCommands || []).includes("rules_read")) {
+    state.flags["rules_read"] = true;
+    save();
+    return;
+  }
+
+  const pool = [...(ch.commands || []), ...((ch.taskCommands || []).filter(Boolean))];
+  const match=pool.find(x=>commandMatches(cmd, x));
+  if(match) completeCmd(match);
+}
+function tick(){ if(!muted) beep("tick"); }
+
+function renderReportCert(){
+  const eligibleReport = state.unlocked>=DATA.length;
+  document.getElementById("reportPanel").classList.toggle("hidden", state.current!==DATA.length || !eligibleReport);
+  const pct=state.answered?Math.round((state.correct/state.answered)*100):0;
+  const certOK = state.report && pct>=80 && state.evidence.length>=5 && state.metrics.panic<100 && state.metrics.soc<100;
+  document.getElementById("certPanel").classList.toggle("hidden", !certOK);
+  if(certOK) drawCert();
+}
+function submitReport(){
+  const vals=["r1","r2","r3","r4"].map(id=>document.getElementById(id).value.trim());
+  if(vals.some(v=>v.length<80)){openModal("Relatório fraco","Cada campo precisa ter pelo menos 80 caracteres. Relatório ofensivo não é bilhete de geladeira.");return;}
+  const joined=vals.join(" ").toLowerCase();
+  const must=["evidência","impacto","credencial","recomend"];
+  if(!must.every(w=>joined.includes(w))){openModal("Faltam elementos técnicos","Inclua evidência, impacto, credencial e recomendação. Sem isso, vira poesia triste de pentest.");return;}
+  state.report=true; save(); renderAll(); openModal("Relatório aprovado","Agora sim. Técnico, rastreável e sem apocalipse inventado.");
+}
+function drawCert(){
+  const canvas=document.getElementById("certCanvas"), ctx=canvas.getContext("2d");
+  const pct=state.answered?Math.round((state.correct/state.answered)*100):0;
+  const hash=hashCode(`${state.name}|${state.code}|${pct}|${new Date().toDateString()}`);
+  ctx.fillStyle="#f7f3ea";ctx.fillRect(0,0,1400,980);
+  let grd=ctx.createLinearGradient(0,0,1400,980);grd.addColorStop(0,"#101322");grd.addColorStop(.5,"#7a1731");grd.addColorStop(1,"#0a1020");
+  ctx.fillStyle=grd;ctx.fillRect(34,34,1332,912);
+  ctx.strokeStyle="#f6d78a";ctx.lineWidth=5;ctx.strokeRect(62,62,1276,856);
+  ctx.strokeStyle="rgba(255,255,255,.25)";ctx.lineWidth=1;ctx.strokeRect(84,84,1232,812);
+  ctx.textAlign="center";ctx.fillStyle="#f6d78a";ctx.font="bold 34px Georgia";ctx.fillText("BE SAFE",700,145);
+  ctx.fillStyle="#ffffff";ctx.font="bold 58px Georgia";ctx.fillText("Certificado de Conclusão",700,230);
+  ctx.fillStyle="#d9e2ff";ctx.font="24px Arial";ctx.fillText("ESTÁGIO RED TEAM — PRIMEIRO ACESSO",700,282);
+  ctx.fillStyle="#fff";ctx.font="bold 56px Georgia";ctx.fillText(state.name,700,390);
+  ctx.fillStyle="#f6d78a";ctx.font="24px Arial";ctx.fillText(`Codinome operacional: ${state.code}`,700,430);
+  wrap(ctx,"Concluiu a simulação ofensiva com foco em reconhecimento, OPSEC, enumeração, acesso inicial, movimentação lateral controlada, prova de impacto e relatório técnico.",700,500,1000,30,"#e8ecff","25px Arial");
+  ctx.fillStyle="#ffffff";ctx.font="bold 30px Arial";ctx.fillText("Sobreviveu ao ambiente corporativo hostil sem derrubar produção.",700,630);
+  ctx.fillStyle="#d9e2ff";ctx.font="22px Arial";ctx.fillText(`Carga horária: 12 horas  ·  Score: ${pct}%  ·  Stealth: ${state.metrics.stealth}%  ·  Data: ${new Date().toLocaleDateString("pt-BR")}`,700,700);
+  ctx.fillText(`Hash: BS-${hash}`,700,735);
+  ctx.fillStyle="#f6d78a";ctx.font="italic 42px Georgia";ctx.fillText("Mariana BS",700,820);
+  ctx.fillStyle="#e8ecff";ctx.font="20px Arial";ctx.fillText("(Instrutora)",700,850);
+  drawQR(ctx,1110,705,145,hash);
+}
+function wrap(ctx,text,x,y,maxWidth,lineHeight,color,font){
+  ctx.fillStyle=color;ctx.font=font;const words=text.split(" ");let line="",yy=y;
+  for(const w of words){const test=line+w+" ";if(ctx.measureText(test).width>maxWidth){ctx.fillText(line,x,yy);line=w+" ";yy+=lineHeight}else line=test;}
+  ctx.fillText(line,x,yy);
+}
+function drawQR(ctx,x,y,size,seed){
+  ctx.fillStyle="#f6d78a";ctx.fillRect(x-12,y-42,size+24,size+62);
+  ctx.fillStyle="#101322";ctx.fillRect(x,y,size,size);
+  let n=9, cell=size/n, v=0; for(let r=0;r<n;r++)for(let c=0;c<n;c++){v=(seed.charCodeAt((r+c)%seed.length)+r*7+c*11)%3;if(v){ctx.fillStyle="#fff";ctx.fillRect(x+c*cell+3,y+r*cell+3,cell-6,cell-6)}}
+  ctx.fillStyle="#101322";ctx.font="bold 16px Arial";ctx.textAlign="center";ctx.fillText("QR VISUAL",x+size/2,y+size+35);
+}
+function hashCode(s){let h=0;for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0}return Math.abs(h).toString(16).toUpperCase().padStart(8,"0");}
+function downloadCert(){const a=document.createElement("a");a.download="certificado-estagio-red-team-besafe.png";a.href=document.getElementById("certCanvas").toDataURL("image/png");a.click();}
+
+function selfTestCommands(){
+  const commands = ["help","cat","cat notes.txt","cat roe.md","cat scope.txt","whoami","pwd","ls","ping","ping 10.10.10.5","nslookup","nslookup dc01.besafe.local","dig","dig dc01.besafe.local","nmap","nmap -sS -T2 10.10.10.0/27","smbclient","smbclient -L //10.10.10.8 -N","smbmap","smbmap -H 10.10.10.8 -u estagio.red -p 'Welcome2026!'","enum4linux","enum4linux -a 10.10.10.8","rpcclient","ldapsearch","ldapsearch -x -H ldap://10.10.10.5 -b dc=besafe,dc=local","impacket-GetUserSPNs","impacket-GetUserSPNs besafe.local/estagio.red:'Welcome2026!' -dc-ip 10.10.10.5","impacket-GetNPUsers","hashcat","hashcat kerberoast.hash wordlist.txt","netexec","crackmapexec","evil-winrm","bloodhound-python","responder","curl","curl http://app01.besafe.local","report status","evidence list"];
+  return commands.map(c=>({command:c, normalized:normCmd(c)}));
+}
+
+function openModal(t,m){document.getElementById("modalTitle").textContent=t;document.getElementById("modalText").textContent=m;document.getElementById("modal").style.display="grid";}
+function hideModal(){document.getElementById("modal").style.display="none";}
+function closeModal(e){if(e.target.id==="modal")hideModal();}
+function resetProgress(){if(confirm("Resetar todo o progresso deste navegador?")){localStorage.removeItem("besafe_red_stage");location.reload();}}
+function toggleMute(){muted=!muted;document.getElementById("muteBtn").textContent=muted?"UNMUTE":"MUTE";}
+function beep(type){
+  if(muted)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.connect(g);g.connect(audioCtx.destination);
+    o.frequency.value= type==="bad"?110:type==="ok"?660: type==="tick"?220:330;
+    g.gain.value=.035;o.start();g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+.08);o.stop(audioCtx.currentTime+.09);
+  }catch(e){}
+}
+if(state.name) {document.getElementById("studentName").value=state.name;document.getElementById("codeName").value=state.code;}
+</script>
+</body>
+</html>
