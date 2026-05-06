@@ -166,6 +166,24 @@ canvas{max-width:100%;border-radius:18px;border:1px solid var(--line);background
 @keyframes blink{50%{opacity:0}}
 @media(max-width:900px){.opsGrid{grid-template-columns:1fr}.timelineItem{grid-template-columns:1fr}}
 
+.commandCard{
+  display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:10px 0;padding:14px;border-radius:18px;
+  background:rgba(104,216,255,.075);border:1px solid rgba(104,216,255,.22)
+}
+.commandCard.done{background:rgba(60,242,163,.09);border-color:rgba(60,242,163,.28)}
+.commandCard code{display:block;color:#8ee5ff;background:#05070d;border:1px solid rgba(104,216,255,.18);padding:9px 10px;border-radius:12px;overflow:auto}
+.commandCard small{display:block;color:#a7b0d1;margin-top:6px;line-height:1.45}
+.nowBox{padding:18px;border-radius:22px;background:linear-gradient(135deg,rgba(255,190,85,.13),rgba(255,54,95,.08));border:1px solid rgba(255,190,85,.28);margin-bottom:18px}
+.nowBox b{color:#ffcf8a}.nowBox p{margin:8px 0 0}
+.lockedQuiz{padding:18px;border-radius:20px;border:1px dashed rgba(255,190,85,.42);background:rgba(255,190,85,.07);color:#ffe2ad}
+.toast{position:fixed;right:22px;bottom:22px;z-index:120;max-width:380px;padding:16px 18px;border-radius:20px;background:#0b1020;border:1px solid rgba(60,242,163,.34);box-shadow:var(--shadow);animation:toastIn .25s ease-out}
+.toast b{color:#3cf2a3}@keyframes toastIn{from{transform:translateY(16px);opacity:0}to{transform:translateY(0);opacity:1}}
+.miniGuide{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.miniStep{padding:12px;border-radius:16px;background:rgba(255,255,255,.045);border:1px solid var(--line);font-size:13px;color:#dbe5ff;font-weight:800}
+.miniStep.done{border-color:rgba(60,242,163,.32);background:rgba(60,242,163,.08);color:#bfffe4}
+@media(max-width:760px){.commandCard{grid-template-columns:1fr}.commandCard button{width:100%}.miniGuide{grid-template-columns:1fr 1fr}}
+
+
 </style>
 </head>
 <body>
@@ -559,31 +577,98 @@ function renderNav(){
   rb.onclick=()=>{ if(state.unlocked>=DATA.length){state.current=DATA.length;save();renderAll();window.scrollTo({top:0,behavior:"smooth"});} };
   box.appendChild(rb);
 }
+function currentChapterRequired(ch){
+  return ((ch.taskCommands && ch.taskCommands.length) ? ch.taskCommands.filter(Boolean) : (ch.commands || []));
+}
+function requiredDone(ch){
+  return currentChapterRequired(ch).every(c => c === "rules_read" ? !!state.flags["rules_read"] : !!state.flags[c]);
+}
+function nextActionFor(ch){
+  const missing = currentChapterRequired(ch).find(c => c === "rules_read" ? !state.flags["rules_read"] : !state.flags[c]);
+  if(missing) return missing;
+  const qMissing = ch.questions.some((_,i)=>state.q[ch.id+"_"+i]===undefined);
+  if(qMissing) return "quiz";
+  if(!state.completed[ch.id]) return "complete";
+  return "next";
+}
+function niceCmd(c){ return c === "rules_read" ? "cat roe.md" : c; }
+function commandHelp(c){
+  if(c === "rules_read") return "Lê o escopo e as regras de engajamento. Sem isso, Red Team vira BO com hoodie.";
+  if(c.includes("nmap")) return "Mapeia hosts e portas com ruído controlado. O -T2 existe para você não virar alerta ambulante.";
+  if(c.includes("smb") || c.includes("enum4linux")) return "Enumera compartilhamentos e sinais de legado. Onde tem share antigo, geralmente tem vergonha institucional.";
+  if(c.includes("ldap")) return "Consulta diretório para entender usuários, grupos e pistas de privilégio.";
+  if(c.includes("GetUserSPNs")) return "Procura SPNs para validar Kerberoasting de forma controlada.";
+  if(c.includes("hashcat")) return "Quebra offline do hash coletado. Offline: a parte civilizada da força.";
+  if(c.includes("evil-winrm")) return "Valida acesso remoto sem sair clicando em tudo igual final de expediente.";
+  if(c.includes("bloodhound")) return "Coleta caminhos de privilégio para explicar risco com grafo, não com drama.";
+  if(c.includes("impact-template")) return "Mostra como escrever impacto realista sem fanfic apocalíptica.";
+  if(c.includes("evidence")) return "Lista o que já foi comprovado. Achismo não entra no relatório.";
+  if(c.includes("report")) return "Mostra o estado da operação antes de você se autoconvencer que terminou.";
+  return "Executa uma etapa necessária da investigação.";
+}
+function actionLabel(c){
+  if(c === "quiz") return "Responder o interrogatório técnico";
+  if(c === "complete") return "Concluir capítulo";
+  if(c === "next") return "Ir para próxima fase";
+  return "Executar agora";
+}
+function runGuided(c){
+  if(c === "quiz"){ document.getElementById("quiz").scrollIntoView({behavior:"smooth",block:"start"}); return; }
+  if(c === "complete"){ tryCompleteChapter(); return; }
+  if(c === "next"){ if(state.current < DATA.length-1){state.current++; save(); renderAll(); window.scrollTo({top:0,behavior:"smooth"});} return; }
+  const cmd = niceCmd(c);
+  print("prompt","$ "+cmd);
+  runCmd(cmd);
+}
+function toast(title,msg){
+  const old=document.querySelector('.toast'); if(old) old.remove();
+  const t=document.createElement('div'); t.className='toast'; t.innerHTML=`<b>${title}</b><br>${msg}`; document.body.appendChild(t);
+  setTimeout(()=>{ if(t && t.parentNode) t.remove(); }, 3600);
+}
 function renderChapter(){
   const panel=document.getElementById("chapterPanel"), quiz=document.getElementById("quiz");
   document.getElementById("reportPanel").classList.toggle("hidden", state.current!==DATA.length);
   quiz.innerHTML="";
   if(state.current===DATA.length){
-    panel.innerHTML=`<h2>Relatório Final</h2><p>Preencha os quatro campos abaixo com base nas evidências coletadas. O objetivo é explicar o risco sem exagero: vetor técnico, evidências, impacto realista e recomendações. Use o botão “Usar modelo guiado” se quiser uma estrutura pronta.</p>`;
+    panel.innerHTML=`<div class="nowBox"><b>Última missão: escrever sem surtar.</b><p>Você não precisa inventar tragédia. Use as evidências coletadas, explique o caminho técnico e proponha correção. O botão “Usar modelo guiado” preenche uma base que você pode revisar.</p></div><h2>Relatório Final</h2><p>Preencha os quatro campos abaixo com base nas evidências coletadas. O objetivo é explicar risco real, impacto validado e recomendações objetivas. Sem “ambiente 100% comprometido” se você não provou isso... o jurídico agradece, o cliente também.</p>`;
     return;
   }
   const ch=DATA[state.current];
-  if (ch.id === "briefing" && !state.flags["rules_read"]) { state.flags["rules_read"] = true; save(); }
-  const tasks=ch.tasks.map((t,idx)=>{
-    const key = (ch.taskCommands && ch.taskCommands[idx]) || ch.commands[idx] || "";
-    const done = !!state.flags[key];
-    return `<div class="task ${done?'done':''}">${done?'✓':'○'} ${dx(t)}</div>`;
-  }).join("");
-  const commandGuide = (ch.taskCommands || ch.commands || []).filter(Boolean).map(c=>{
-    const visible = c === "rules_read" ? "cat roe.md   ou   cat scope.txt" : c;
-    return `<code style="display:block;margin:6px 0;padding:8px 10px;border-radius:10px;background:#05070d;color:#8ee5ff;border:1px solid rgba(104,216,255,.18);overflow:auto">${visible}</code>`;
-  }).join("");
-  panel.innerHTML=`<h2>${ch.title}</h2><p>${dx(ch.content)}</p>
-  <h3>Comandos deste capítulo</h3>
-  <p><b>Como usar:</b> copie UM comando abaixo, cole no terminal, aperte Enter e veja se uma nova evidência apareceu no painel “Evidências coletadas”. Depois faça o próximo. Sem executar comando, não tem evidência... só fé, e fé não compila.</p>
-  ${commandGuide}
-  <h3 style="margin-top:18px">Tarefas obrigatórias</h3>${tasks}
+  const doneCommands = requiredDone(ch);
+  const next = nextActionFor(ch);
+  const answeredAll = ch.questions.every((_,i)=>state.q[ch.id+"_"+i]!==undefined);
+  const mini = [
+    [`${doneCommands?'✓':'1'}`, 'Coletar evidências', doneCommands],
+    [`${doneCommands?'2':'🔒'}`, 'Responder quiz', doneCommands && answeredAll],
+    [`${answeredAll?'3':'🔒'}`, 'Concluir capítulo', !!state.completed[ch.id]],
+    [`${state.completed[ch.id]?'✓':'🔒'}`, 'Liberar próxima fase', !!state.completed[ch.id]]
+  ].map(x=>`<div class="miniStep ${x[2]?'done':''}">${x[0]} · ${x[1]}</div>`).join('');
+
+  const commands = currentChapterRequired(ch);
+  const commandCards = commands.map((c,idx)=>{
+    const done = c === "rules_read" ? !!state.flags["rules_read"] : !!state.flags[c];
+    const cmd = niceCmd(c);
+    return `<div class="commandCard ${done?'done':''}"><div><code>${cmd}</code><small>${done?'✓ Evidência/etapa registrada. O milagre foi documentado.':commandHelp(c)}</small></div><button class="${done?'secondary':'good'}" onclick="runGuided('${c.replace(/'/g,"\'")}')">${done?'Rodar de novo':'Executar'}</button></div>`;
+  }).join('');
+
+  let nowText = '';
+  if(next === 'quiz') nowText = 'Agora responda o interrogatório técnico. As alternativas foram equilibradas: não escolha pelo tamanho, escolha pela evidência. Revolucionário, eu sei.';
+  else if(next === 'complete') nowText = 'Tudo respondido. Clique em concluir capítulo antes que alguém peça para abrir chamado do próprio chamado.';
+  else if(next === 'next') nowText = 'Capítulo concluído. Avance para a próxima fase, operador(a) que quase não virou incidente.';
+  else nowText = `Próximo passo: executar <code>${niceCmd(next)}</code>. Sem evidência, o relatório vira opinião com fonte Arial.`;
+
+  panel.innerHTML=`<div class="nowBox"><b>O que fazer agora?</b><p>${nowText}</p><div class="actions"><button onclick="runGuided('${String(next).replace(/'/g,"\'")}')">${actionLabel(next)}</button><button class="secondary" onclick="chapterHint()">Estou perdido(a), Fred</button></div></div>
+  <h2>${ch.title}</h2><p>${dx(ch.content)}</p>${mini}
+  <h3>Comandos guiados do capítulo</h3>
+  <p>Você pode clicar em <b>Executar</b> ou copiar o comando para o terminal. A tela marca a etapa como concluída quando o comando certo gera evidência. Sim, aqui o botão trabalha... diferente daquele processo interno que depende de planilha.</p>
+  ${commandCards}
+  <h3 style="margin-top:18px">Tarefas obrigatórias</h3>${ch.tasks.map((t,idx)=>{ const key=(ch.taskCommands&&ch.taskCommands[idx])||ch.commands[idx]||''; const done=key==='rules_read'?!!state.flags['rules_read']:!!state.flags[key]; return `<div class="task ${done?'done':''}">${done?'✓':'○'} ${dx(t)}</div>`; }).join('')}
   <div class="actions"><button onclick="tryCompleteChapter()">Concluir capítulo</button><button class="secondary" onclick="chapterHint()">Dica operacional</button></div>`;
+
+  if(!doneCommands){
+    quiz.innerHTML = `<div class="lockedQuiz"><b>Quiz bloqueado por enquanto.</b><br>Primeiro colete as evidências do capítulo. Responder antes de investigar é basicamente consultoria por horóscopo técnico.</div>`;
+    return;
+  }
   ch.questions.forEach((q,qi)=>renderQuestion(ch,q,qi));
 }
 function renderQuestion(ch,q,qi){
@@ -634,6 +719,7 @@ function tryCompleteChapter(){
   if(state.unlocked===state.current) state.unlocked++;
   save();
   renderAll();
+  toast("Fase liberada", "Boa. Você avançou sem transformar produção em oferenda para o SOC.");
   openModal("Capítulo concluído","Boa. Fase liberada. Você avançou sem transformar o ambiente em ata de incidente.");
   beep("ok");
 }
@@ -664,6 +750,7 @@ function addEvidence(k){
   if(isNew){
     state.evidence.push(k);
     const meta = evidenceMeta[k] || {title:k,desc:evidences[k]||k,sev:"Info"};
+    toast("Evidência coletada", meta.title + " ... nada como um fato para estragar uma reunião baseada em achismo.");
     addTimeline("Evidência coletada: " + meta.title + " ... " + meta.desc);
     if(k==="dc") addChat("lead","Líder técnico","Boa. DC provável identificado. Agora confirma antes de sair chamando tudo de domínio comprometido.");
     if(k==="shares") addChat("client","Cliente","Esse share Public é temporário desde 2019. Temporário corporativo é patrimônio histórico.");
